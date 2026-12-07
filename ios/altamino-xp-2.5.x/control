@@ -1,0 +1,9 @@
+Package: com.altamino.xp
+Name: AltAmino XPerience (Amino 2.5.6)
+Version: 1.0.4-2.5.x
+Architecture: iphoneos-arm
+Description: AltAmino XP for Amino 2.5.6 with full DeviceID, Signature & User-Agent patches!
+Maintainer: AltAmino / azureshader
+Author: azureshader
+Section: Tweaks
+Depends: mobilesubstrate (>= 0.9.5000)
