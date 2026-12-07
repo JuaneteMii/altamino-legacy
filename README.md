@@ -12,7 +12,6 @@ All credits go to the AltAmino team developing and maintaining the AltAmino proj
 |---|---|---|---|---|
 | **iOS** | Amino `1.8.8` (Master) | `armv7` (32-bit, iOS 7/8) | ✅ Working | Tested on iPhone 5 |
 | **iOS** | Amino `2.5.6` / `2.5.7` | `arm64` / `arm64e` (iOS 11–17+) | 🟠 Working partially | Substrate-free dylib; messages fail to send |
-| **iOS** | Amino `3.29.0` | `arm64` / `arm64e` (iOS 14+) | ✅ Working | Standalone `NilKeyCrashFix.dylib` for chat bubble crashes |
 | **Android** | Amino `1.0` / `1.1` (2016) | `armeabi-v7a` (Android 5+) | ✅ Working | Master & Standalone (`assets/community.json` + `/auth/login` remap) |
 | **Android** | Amino `1.8` (2017) | `armeabi-v7a` (Android 5+) | ✅ Working | Master & Standalone (`AUID` injection + `NativeHelper.smali`) |
 | **Android** | Amino `2.1` / `2.6` / `3.4` | `armeabi-v7a` (Android 5+) | ✅ Working | Master & Standalone with side-by-side package renaming |
