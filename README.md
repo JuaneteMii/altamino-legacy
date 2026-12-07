@@ -96,12 +96,6 @@ IOS_SDK=/path/to/iPhoneOS14.5.sdk LOGOS_BIN=/path/to/logos.pl python3 build.py
 ```
 This outputs a universal `arm64` (minOS 11.0) + `arm64e` (minOS 14.0) `build/aa-xp.dylib` with **zero** `CydiaSubstrate.framework` or Swift dependency—compatible with Cydia Substrate, Substitute, ElleKit, TrollFools, and IPA injection.
 
-### iOS (`NilKeyCrashFix.dylib` for 3.29.0)
-```bash
-cd ios/nil-key-crash-fix
-IOS_SDK=/path/to/iPhoneOS14.5.sdk ./build.sh
-```
-Inject `build/NilKeyCrashFix.dylib` into `Payload/Main.app/Frameworks/` and add an `LC_LOAD_DYLIB` entry (`@executable_path/Frameworks/NilKeyCrashFix.dylib`) to `Main`.
 
 ### Android (Master & Standalone APKs)
 Requires `apktool`, `python3`, and `uber-apk-signer`:
