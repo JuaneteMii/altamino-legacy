@@ -4,6 +4,8 @@
 **AltAmino Legacy** is an open-source collection of patches, Objective-C tweaks, Smali implementations, and tooling to revive classic **Narvii / Amino** clients (2016–2020) on **iOS** and **Android** against the [AltAmino](https://altamino.top) backend (`service.altamino.top`).
 All credits go to the AltAmino team developing and maintaining the AltAmino project and servers.
 
+This is very experimental, expect all kind of bugs. Please don't report bugs from AltAmino Legacy to AltAmino as this is an unofficial repo.
+
 ---
 
 ## Supported Clients
