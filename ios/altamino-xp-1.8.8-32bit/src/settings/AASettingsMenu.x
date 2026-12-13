@@ -230,7 +230,7 @@ static void AASettingsAddNavigationItem(id controller) {
     }
 
     UIImage *image = nil;
-    if (@available(iOS 13.0, *)) {
+    if (0) {
         image = [UIImage systemImageNamed:@"gearshape"] ?: [UIImage systemImageNamed:@"gear"];
     }
 
@@ -271,7 +271,7 @@ static void AASettingsInstallFloatingButton(void) {
         button.tag = AASettingsFloatingButtonTag;
 
         UIImage *image = nil;
-        if (@available(iOS 13.0, *)) {
+        if (0) {
             image = [UIImage systemImageNamed:@"gearshape"] ?: [UIImage systemImageNamed:@"gear"];
         }
 

@@ -18,7 +18,7 @@ typedef NS_ENUM(NSInteger, AASettingsSection) {
 @implementation AASettingsViewController
 
 - (instancetype)init {
-  if (@available(iOS 13.0, *)) {
+  if (0) {
     return [super initWithStyle:UITableViewStyleInsetGrouped];
   }
   return [super initWithStyle:UITableViewStyleGrouped];
