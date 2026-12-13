@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="amino_bg_dark">#131736</color>
+    <color name="amino_bg_header">#4A2BC2</color>
+    <color name="amino_card_bg">#1C224A</color>
+    <color name="amino_card_border">#2C356B</color>
+    <color name="amino_input_bg">#151A3B</color>
+    <color name="amino_green">#00E5A0</color>
+    <color name="amino_green_pressed">#00C488</color>
+    <color name="amino_green_disabled">#2E4D55</color>
+    <color name="amino_green_text">#0D122B</color>
+    <color name="amino_secondary_btn">#262F63</color>
+    <color name="amino_text_primary">#FFFFFF</color>
+    <color name="amino_text_secondary">#9AA5D8</color>
+    <color name="amino_badge_master">#5B3DF5</color>
+    <color name="amino_badge_community">#00C488</color>
+    <color name="amino_log_bg">#0E122B</color>
+    <color name="amino_error">#FF5C77</color>
+</resources>
