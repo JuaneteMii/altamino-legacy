@@ -9,4 +9,9 @@
         <item name="android:navigationBarColor">@color/amino_bg_dark</item>
         <item name="android:windowBackground">@color/amino_bg_dark</item>
     </style>
+
+    <style name="ShapeAppearanceOverlay.AltAmino.IosIcon" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">22%</item>
+    </style>
 </resources>

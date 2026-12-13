@@ -68,6 +68,10 @@ public class ApkPatcher {
             patchManifest(module, apkInfo.packageName, newPkg,
                     apkInfo.isCommunityApp && community != null ? community.name : null);
 
+            // 1b. Rename PackageBlock in resources.arsc so getResources().getIdentifier(..., getPackageName())
+            // (used by FlexLayout and Amino views) resolves every resource ID properly!
+            renamePackageInResources(module, apkInfo.packageName, newPkg);
+
             // 2. If Community app: update app_name in resources.arsc, assets/community.json, and launcher icons
             if (apkInfo.isCommunityApp && community != null) {
                 logger.log("Actualizando nombre de app -> " + community.name);
@@ -211,6 +215,20 @@ public class ApkPatcher {
         for (ResXmlElement child : el.listElements()) {
             rewriteElementRecursive(child, oldPkg, newPkg);
         }
+    }
+
+    private static void renamePackageInResources(ApkModule module, String oldPkg, String newPkg) {
+        try {
+            if (!module.hasTableBlock()) return;
+            TableBlock table = module.getTableBlock();
+            for (com.reandroid.arsc.chunk.PackageBlock pb : table.listPackages()) {
+                String name = pb.getName();
+                if (name == null || name.equals(oldPkg) || name.startsWith("com.narvii.")) {
+                    pb.setName(newPkg);
+                }
+            }
+            table.refresh();
+        } catch (Exception ignored) {}
     }
 
     private static void patchAppNameInResources(ApkModule module, String newName) {
