@@ -102,21 +102,42 @@ subprocess.run([
 ] + objs, check=True)
 
 # Patch LC_VERSION_MIN_IPHONEOS to version 7.0 (0x00070000) for iOS 7/8 compatibility
+# AND set the Thumb bit (bit 0) on every __mod_init_func constructor pointer (Xcode 15/16 ld_prime bug on armv7!).
 with open(out_dylib, "rb") as f:
     data = bytearray(f.read())
 
+LC_SEGMENT = 0x1
 LC_VERSION_MIN_IPHONEOS = 0x25
+ncmds = struct.unpack_from("<I", data, 16)[0]
+p = 28
 patched = 0
-for i in range(0, len(data) - 16, 4):
-    c, csz = struct.unpack_from("<II", data, i)
-    if c == LC_VERSION_MIN_IPHONEOS and csz == 16:
-        struct.pack_into("<I", data, i + 8, 0x00070000)
+thumb_patches = 0
+for _ in range(ncmds):
+    cmd, cmdsz = struct.unpack_from("<II", data, p)
+    if cmd == LC_VERSION_MIN_IPHONEOS and cmdsz == 16:
+        struct.pack_into("<I", data, p + 8, 0x00070000)
         patched += 1
+    elif cmd == LC_SEGMENT:
+        nsects = struct.unpack_from("<I", data, p + 48)[0]
+        sh = p + 56
+        for s in range(nsects):
+            so = sh + s * 68
+            sname = data[so:so + 16].split(b"\x00")[0]
+            if sname == b"__mod_init_func":
+                sec_sz = struct.unpack_from("<I", data, so + 36)[0]
+                sec_off = struct.unpack_from("<I", data, so + 40)[0]
+                for pp in range(sec_sz // 4):
+                    poff = sec_off + pp * 4
+                    pval = struct.unpack_from("<I", data, poff)[0]
+                    if pval and not (pval & 1):
+                        struct.pack_into("<I", data, poff, pval | 1)
+                        thumb_patches += 1
+    p += cmdsz
 
 with open(out_dylib, "wb") as f:
     f.write(data)
 
-print(f"Patched {patched} LC_VERSION_MIN_IPHONEOS headers to 7.0")
+print(f"Patched {patched} LC_VERSION_MIN_IPHONEOS headers to 7.0, {thumb_patches} __mod_init_func Thumb bits")
 print("Build successful:", out_dylib)
 subprocess.run(["lipo", "-info", out_dylib], check=True)
 subprocess.run(["otool", "-L", out_dylib], check=True)
