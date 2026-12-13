@@ -1,6 +1,6 @@
 Package: com.altamino.xp
 Name: AltAmino XPerience (Amino 2.5.6)
-Version: 1.0.4-2.5.x
+Version: 1.2.0-legacy
 Architecture: iphoneos-arm
 Description: AltAmino XP for Amino 2.5.6 with full DeviceID, Signature & User-Agent patches!
 Maintainer: AltAmino / azureshader

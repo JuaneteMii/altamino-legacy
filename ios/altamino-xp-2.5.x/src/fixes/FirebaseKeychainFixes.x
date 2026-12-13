@@ -1,5 +1,4 @@
 #import <Foundation/Foundation.h>
-#import <objc/runtime.h>
 
 //
 // interfaces
@@ -12,8 +11,9 @@
 - (NSString *)stringValue;
 @end
 
+
 //
-// keychain fix (essential for running decrypted / sideloaded IPAs)
+// keychain fix
 //
 %hook KeychainItemWrapper
 - (id)initWithIdentifier:(NSString *)identifier accessGroup:(NSString *)accessGroup {
@@ -21,10 +21,10 @@
 }
 %end
 
+
 //
-// firebase remote config bypass (guarded for versions that include FIRRemoteConfig)
+// firebase remote config bypass
 //
-%group FIRRemoteConfigGroup
 %hook FIRRemoteConfigValue
 - (NSString *)stringValue {
     NSString *originalValue = %orig;
@@ -34,11 +34,3 @@
     return originalValue;
 }
 %end
-%end
-
-%ctor {
-    %init;
-    if (objc_getClass("FIRRemoteConfigValue")) {
-        %init(FIRRemoteConfigGroup);
-    }
-}

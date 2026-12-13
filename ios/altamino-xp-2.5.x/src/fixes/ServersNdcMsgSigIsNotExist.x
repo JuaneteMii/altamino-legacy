@@ -1,6 +1,7 @@
 // Original: https://github.com/altamino/ServersNdcMsgSigIsNotExist/blob/main/Tweak.x
 // MIT Licensed
 
+
 #import <Foundation/Foundation.h>
 
 @interface NSError (NDCAdditions)

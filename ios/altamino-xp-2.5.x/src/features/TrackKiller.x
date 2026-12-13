@@ -1,5 +1,4 @@
 #import <Foundation/Foundation.h>
-#import <objc/runtime.h>
 
 static NSURLRequest *blockedRequest;
 static NSArray<NSString *> *trackersURLs;
@@ -60,6 +59,7 @@ static NSArray<NSString *> *trackersURLs;
 
 %end
 
+
 %ctor {
     blockedRequest = [NSURLRequest requestWithURL:[NSURL URLWithString:@"http://localhost"]];
     trackersURLs = @[
@@ -77,11 +77,10 @@ static NSArray<NSString *> *trackersURLs;
         @"firebaselogging"
     ];
 
-    Class rtcEngineClass = objc_getClass("Main.NDCRTCEngine") ?: objc_getClass("_TtC4Main12NDCRTCEngine") ?: objc_getClass("NDCRTCEngine");
-    Class rtcAnalyzerClass = objc_getClass("Main.NDCRTCAnalzyerWritter") ?: objc_getClass("_TtC4Main21NDCRTCAnalzyerWritter") ?: objc_getClass("NDCRTCAnalzyerWritter");
 
+    // Required to hook Swift classes with module prefixes (e.g., "Main.ClassName")
     %init(
-        NDCRTCEngine = rtcEngineClass,
-        NDCRTCAnalzyerWritter = rtcAnalyzerClass
+        NDCRTCEngine = objc_getClass("Main.NDCRTCEngine"),
+        NDCRTCAnalzyerWritter = objc_getClass("Main.NDCRTCAnalzyerWritter")
     );
 }

@@ -1,5 +1,4 @@
 #import <Foundation/Foundation.h>
-#import <objc/runtime.h>
 
 %hook ALSdk
 
@@ -32,7 +31,6 @@
 
 %end
 
-%group BlogAdsGroup
 %hook NDCComposeAdvancedBlogViewController
 
 - (void)setupAds {
@@ -44,12 +42,3 @@
 }
 
 %end
-%end
-
-%ctor {
-    %init;
-    Class blogClass = objc_getClass("NDCComposeAdvancedBlogViewController");
-    if (blogClass && [blogClass instancesRespondToSelector:@selector(setupAds)]) {
-        %init(BlogAdsGroup);
-    }
-}

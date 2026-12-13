@@ -47,6 +47,10 @@ Legacy Narvii clients fail against modern AltAmino servers for several protocol 
    - Fetches live `assets/community.json` for any target `ndcId` from AltAmino and overrides `PackageUtils.getCommunityIdFromPackageName()`.
    - Renames Android `package`, custom permissions (`ACCESS_ACCOUNT`, `C2D_MESSAGE`), and `ContentProvider` authorities so multiple versions and communities coexist on the same device.
 
+8. **Upstream `altamino/ios-xp` v1.2.0+ Features & iOS 12 Compatibility**
+   - Integrates the latest upstream `altamino/ios-xp` improvements: in-app Settings / Mod Menu (`AASettings`), chat reactions, spoilers, albums, view-once media, chat personas, dice results, bulk check-in, Profile Studio/effects, AltTeam badges, faster message sending (`AppAttestFastFail`), chat cursor fix, community/chat icon fix, profile save fix, share links fix, voice chat fixes, and Discover feed launch cache.
+   - Includes `iOS12Compat.m`, a lightweight runtime UIKit shim providing safe fallbacks for iOS 13+ dynamic colors and SF Symbols (`systemImageNamed:`) so the updated tweak runs smoothly on iOS 12 as well.
+
 ---
 
 ## Repository Structure
@@ -54,13 +58,12 @@ Legacy Narvii clients fail against modern AltAmino servers for several protocol 
 ```text
 AltAmino-Legacy/
 ├── README.md
-├── README.es.md
 ├── LICENSE
-├── .gitignore
 ├── ios/
-│   ├── altamino-xp-2.5.x/       # Universal arm64/arm64e (iOS 11+) Substrate-free tweak
+│   ├── altamino-xp-2.5.x/       # Universal arm64/arm64e (iOS 11+) Substrate-free tweak (ios-xp v1.2.0+)
 │   │   ├── src/
 │   │   ├── substrate_stub.m
+│   │   ├── iOS12Compat.m
 │   │   ├── aa-xp.plist
 │   │   ├── control
 │   │   └── build.py

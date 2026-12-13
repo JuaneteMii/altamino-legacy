@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """
-Portable builder for AltAmino XP (iOS 2.5.x, iOS 11+ arm64 & arm64e, Substrate-free).
+Portable builder for AltAmino XP v1.2.0-legacy (iOS 11+ arm64 & arm64e, Substrate-free).
+
+Combines upstream altamino/ios-xp v1.2.0+ features & fixes with Legacy 2.5.x
+protocol fixes (ClientFix, NilKeyCrashFix, narvii.com redirection, iOS12Compat).
 
 Usage:
   IOS_SDK=/path/to/iPhoneOS14.5.sdk LOGOS_BIN=/path/to/logos.pl python3 build.py
@@ -10,6 +13,7 @@ import subprocess
 import sys
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+SRC_DIR = os.path.join(BASE_DIR, "src")
 BUILD_DIR = os.path.join(BASE_DIR, "build")
 INCLUDE_DIR = os.path.join(BASE_DIR, "include")
 
@@ -35,42 +39,45 @@ with open(os.path.join(INCLUDE_DIR, "substrate.h"), "w") as f:
         "#endif\n"
     )
 
-source_files = [
-    "src/Redirection.x",
-    "src/fixes/AgoraAppIdChanger.x",
-    "src/fixes/ClientFix.x",
-    "src/fixes/FirebaseKeychainFixes.x",
-    "src/fixes/ServersNdcMsgSigIsNotExist.x",
-    "src/fixes/UIIncorrectColorFix.x",
-    "src/fixes/UsersSearchFix.x",
-    "src/fixes/NilKeyCrashFix.x",
-    "src/features/AdKiller.x",
-    "src/features/TrackKiller.x",
-    "src/features/VoiceChatUserVolume.x",
+m_files = [
+    os.path.join(BASE_DIR, "substrate_stub.m"),
+    os.path.join(BASE_DIR, "iOS12Compat.m"),
 ]
 
-m_files = [os.path.join(BASE_DIR, "substrate_stub.m")]
-for src in source_files:
-    src_path = os.path.join(BASE_DIR, src)
-    stem = os.path.splitext(os.path.basename(src))[0]
-    out_m = os.path.join(BUILD_DIR, stem + ".m")
-    res = subprocess.run([LOGOS_BIN, src_path], capture_output=True, text=True, check=True)
-    code = res.stdout.replace('__asm__(".linker_option \\"-framework\\", \\"CydiaSubstrate\\"");', "")
-    with open(out_m, "w") as f:
-        f.write(code)
-    m_files.append(out_m)
+# Preprocess all .x files with logos.pl and collect all .m files under src/
+for root, _, files in sorted(os.walk(SRC_DIR)):
+    for fn in sorted(files):
+        full = os.path.join(root, fn)
+        if fn.endswith(".x"):
+            out_m = os.path.join(BUILD_DIR, os.path.splitext(fn)[0] + ".m")
+            res = subprocess.run([LOGOS_BIN, full], capture_output=True, text=True, check=True)
+            code = res.stdout.replace('__asm__(".linker_option \\"-framework\\", \\"CydiaSubstrate\\"");', "")
+            with open(out_m, "w") as f:
+                f.write(code)
+            m_files.append(out_m)
+        elif fn.endswith(".m"):
+            m_files.append(full)
+
+common_flags = [
+    "-isysroot", SDK_PATH,
+    "-I" + INCLUDE_DIR,
+    "-I" + os.path.join(SRC_DIR, "settings"),
+    "-I" + os.path.join(SRC_DIR, "features"),
+    "-I" + os.path.join(SRC_DIR, "fixes"),
+    "-framework", "Foundation", "-framework", "UIKit",
+    "-framework", "CoreGraphics", "-framework", "CoreFoundation",
+    "-framework", "AVFoundation", "-framework", "AVKit",
+    "-framework", "CoreMedia", "-framework", "ImageIO", "-framework", "QuartzCore",
+    "-weak_framework", "PhotosUI",
+    "-lz",
+    "-fobjc-arc", "-dynamiclib", "-O2",
+    "-Wno-unguarded-availability", "-Wno-unguarded-availability-new", "-Wno-deprecated-declarations",
+    "-install_name", "/Library/MobileSubstrate/DynamicLibraries/aa-xp.dylib",
+]
 
 for arch, target in [("arm64", "arm64-apple-ios11.0"), ("arm64e", "arm64e-apple-ios14.0")]:
     out_slice = os.path.join(BUILD_DIR, f"aa-xp_{arch}.dylib")
-    subprocess.run([
-        "clang", "-target", target, "-isysroot", SDK_PATH,
-        "-I" + INCLUDE_DIR,
-        "-framework", "Foundation", "-framework", "UIKit",
-        "-framework", "CoreGraphics", "-framework", "CoreFoundation",
-        "-fobjc-arc", "-dynamiclib", "-O2",
-        "-install_name", "/Library/MobileSubstrate/DynamicLibraries/aa-xp.dylib",
-        *m_files, "-o", out_slice,
-    ], check=True)
+    subprocess.run(["clang", "-target", target, *common_flags, *m_files, "-o", out_slice], check=True)
 
 out_dylib = os.path.join(BUILD_DIR, "aa-xp.dylib")
 subprocess.run([
@@ -80,4 +87,4 @@ subprocess.run([
     "-output", out_dylib,
 ], check=True)
 subprocess.run(["codesign", "-f", "-s", "-", out_dylib], check=True)
-print("Built universal dylib:", out_dylib)
+print(f"Built universal dylib ({len(m_files)} sources): {out_dylib}")
