@@ -14,7 +14,10 @@
 // lifecycle
 //
 - (instancetype)init {
-  return [super initWithStyle:UITableViewStyleInsetGrouped];
+  if (@available(iOS 13.0, *)) {
+    return [super initWithStyle:UITableViewStyleInsetGrouped];
+  }
+  return [super initWithStyle:UITableViewStyleGrouped];
 }
 
 - (void)viewDidLoad {
