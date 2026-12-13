@@ -181,50 +181,32 @@ public class DexPatcher {
                                        int communityNdcId, boolean isCommunityApp, Logger logger) {
         String type = classDef.getType();
         boolean classChanged = false;
-        List<Method> newMethods = new ArrayList<>();
+        List<Method> newDirectMethods = new ArrayList<>();
+        List<Method> newVirtualMethods = new ArrayList<>();
 
-        for (Method method : classDef.getMethods()) {
-            Method updated = method;
-
-            // 1. ApiService.userAgent(NVContext) -> compliant UA
-            if ("Lcom/narvii/util/http/ApiService;".equals(type)
-                    && "userAgent".equals(method.getName())
-                    && "Ljava/lang/String;".equals(method.getReturnType())) {
-                updated = makeReturnStringMethod(method, AltAminoApi.USER_AGENT);
-                classChanged = true;
-                logger.log("  • ApiService.userAgent() parcheado");
-            }
-            // 2. ApiService$WrappedRequest.verifySig([B, String)Z -> true
-            else if ("Lcom/narvii/util/http/ApiService$WrappedRequest;".equals(type)
-                    && "verifySig".equals(method.getName())
-                    && "Z".equals(method.getReturnType())) {
-                updated = makeReturnBoolMethod(method, true);
-                classChanged = true;
-                logger.log("  • WrappedRequest.verifySig() -> true");
-            }
-            // 3. PackageUtils.getCommunityIdFromPackageName()I -> communityNdcId
-            else if (isCommunityApp && communityNdcId > 0
-                    && "Lcom/narvii/util/PackageUtils;".equals(type)
-                    && "getCommunityIdFromPackageName".equals(method.getName())
-                    && "I".equals(method.getReturnType())) {
-                updated = makeReturnIntMethod(method, communityNdcId);
-                classChanged = true;
-                logger.log("  • PackageUtils.getCommunityIdFromPackageName() -> " + communityNdcId);
-            }
-            // 4. String constant rewrites in host/API classes
-            else if (HOST_TARGET_CLASSES.contains(type) && method.getImplementation() != null) {
-                Method strPatched = rewriteMethodStrings(method, type, baseDomain);
-                if (strPatched != method) {
-                    updated = strPatched;
-                    classChanged = true;
-                }
-            }
-
-            newMethods.add(updated);
+        for (Method method : classDef.getDirectMethods()) {
+            Method updated = patchMethod(method, type, baseDomain, communityNdcId, isCommunityApp, logger);
+            if (updated != method) classChanged = true;
+            newDirectMethods.add(updated);
+        }
+        for (Method method : classDef.getVirtualMethods()) {
+            Method updated = patchMethod(method, type, baseDomain, communityNdcId, isCommunityApp, logger);
+            if (updated != method) classChanged = true;
+            newVirtualMethods.add(updated);
         }
 
         if (!classChanged) {
             return classDef;
+        }
+
+        // Preserve staticFields & instanceFields explicitly (10-arg constructor)
+        List<com.android.tools.smali.dexlib2.iface.Field> staticFields = new ArrayList<>();
+        for (com.android.tools.smali.dexlib2.iface.Field f : classDef.getStaticFields()) {
+            staticFields.add(f);
+        }
+        List<com.android.tools.smali.dexlib2.iface.Field> instanceFields = new ArrayList<>();
+        for (com.android.tools.smali.dexlib2.iface.Field f : classDef.getInstanceFields()) {
+            instanceFields.add(f);
         }
 
         return new ImmutableClassDef(
@@ -234,9 +216,42 @@ public class DexPatcher {
                 classDef.getInterfaces(),
                 classDef.getSourceFile(),
                 classDef.getAnnotations(),
-                classDef.getFields(),
-                newMethods
+                staticFields,
+                instanceFields,
+                newDirectMethods,
+                newVirtualMethods
         );
+    }
+
+    private static Method patchMethod(Method method, String type, String baseDomain,
+                                      int communityNdcId, boolean isCommunityApp, Logger logger) {
+        // 1. ApiService.userAgent(NVContext) -> compliant UA
+        if ("Lcom/narvii/util/http/ApiService;".equals(type)
+                && "userAgent".equals(method.getName())
+                && "Ljava/lang/String;".equals(method.getReturnType())) {
+            logger.log("  • ApiService.userAgent() parcheado");
+            return makeReturnStringMethod(method, AltAminoApi.USER_AGENT);
+        }
+        // 2. ApiService$WrappedRequest.verifySig([B, String)Z -> true
+        if ("Lcom/narvii/util/http/ApiService$WrappedRequest;".equals(type)
+                && "verifySig".equals(method.getName())
+                && "Z".equals(method.getReturnType())) {
+            logger.log("  • WrappedRequest.verifySig() -> true");
+            return makeReturnBoolMethod(method, true);
+        }
+        // 3. PackageUtils.getCommunityIdFromPackageName()I -> communityNdcId
+        if (isCommunityApp && communityNdcId > 0
+                && "Lcom/narvii/util/PackageUtils;".equals(type)
+                && "getCommunityIdFromPackageName".equals(method.getName())
+                && "I".equals(method.getReturnType())) {
+            logger.log("  • PackageUtils.getCommunityIdFromPackageName() -> " + communityNdcId);
+            return makeReturnIntMethod(method, communityNdcId);
+        }
+        // 4. String constant rewrites in host/API classes
+        if (HOST_TARGET_CLASSES.contains(type) && method.getImplementation() != null) {
+            return rewriteMethodStrings(method, type, baseDomain);
+        }
+        return method;
     }
 
     private static Method rewriteMethodStrings(Method method, String classType, String baseDomain) {
