@@ -48,7 +48,6 @@ for src in x_files:
     stem = os.path.splitext(os.path.basename(src))[0]
     out_m = os.path.join(BUILD_DIR, stem + ".m")
 
-    print(f"Pre-processing with logos: {src} -> {out_m}")
     res = subprocess.run([LOGOS_BIN, src_path], capture_output=True, text=True, check=True)
     code = res.stdout
     code = code.replace('__asm__(".linker_option \\"-framework\\", \\"CydiaSubstrate\\"");', '')
@@ -59,42 +58,56 @@ for src in x_files:
 for src in plain_m_files:
     m_files.append(os.path.join(BASE_DIR, src))
 
-out_dylib = os.path.join(BUILD_DIR, "aa-xp.dylib")
-print("Compiling 32-bit universal dylib (armv7 & armv7s)...")
-cmd = [
-    "clang",
-    "-target", "armv7-apple-ios9.0",
-    "-isysroot", SDK_PATH,
-    "-arch", "armv7",
-    "-arch", "armv7s",
-    "-I" + INCLUDE_DIR,
-    "-I" + SRC_DIR,
-    "-I" + os.path.join(SRC_DIR, "settings"),
-    "-I" + os.path.join(SRC_DIR, "fixes"),
-    "-I" + os.path.join(SRC_DIR, "features"),
-    "-F" + FW_32,
-    "-framework", "CydiaSubstrate",
-    "-framework", "Foundation",
-    "-framework", "UIKit",
-    "-framework", "CoreGraphics",
-    "-framework", "QuartzCore",
-    "-framework", "CoreFoundation",
-    "-framework", "Security",
-    "-lobjc",
-    "-fobjc-arc",
-    "-dynamiclib",
-    "-Wno-deprecated-declarations",
-    "-Wno-unguarded-availability-new",
-    "-Wno-arc-performSelector-leaks",
-    "-install_name", "/Library/MobileSubstrate/DynamicLibraries/aa-xp.dylib",
-    "-O2",
-    "-o", out_dylib
-] + m_files
+# Compile each arch with -miphoneos-version-min=8.0 (avoids iOS 9+ ___NSArray0__ and iOS 10+ objc_unsafeClaimAutoreleasedReturnValue),
+# then link with -miphoneos-version-min=9.0 (avoids missing libarclite_iphoneos.a in modern Xcode) and patch LC_VERSION_MIN_IPHONEOS to 7.0.
+slices = []
+for arch in ("armv7", "armv7s"):
+    objs = []
+    obj_dir = os.path.join(BUILD_DIR, f"obj_{arch}")
+    os.makedirs(obj_dir, exist_ok=True)
+    for mf in m_files:
+        obj = os.path.join(obj_dir, os.path.splitext(os.path.basename(mf))[0] + ".o")
+        subprocess.run([
+            "clang", "-c", mf, "-o", obj,
+            "-arch", arch,
+            "-miphoneos-version-min=8.0",
+            "-isysroot", SDK_PATH,
+            "-I" + INCLUDE_DIR,
+            "-I" + SRC_DIR,
+            "-I" + os.path.join(SRC_DIR, "settings"),
+            "-I" + os.path.join(SRC_DIR, "fixes"),
+            "-I" + os.path.join(SRC_DIR, "features"),
+            "-fobjc-arc", "-O2",
+            "-Wno-deprecated-declarations",
+            "-Wno-unguarded-availability-new",
+            "-Wno-arc-performSelector-leaks",
+        ], check=True)
+        objs.append(obj)
 
-subprocess.run(cmd, check=True)
+    slice_path = os.path.join(BUILD_DIR, f"aa-xp_{arch}.dylib")
+    subprocess.run([
+        "clang", "-dynamiclib",
+        "-arch", arch,
+        "-miphoneos-version-min=9.0",
+        "-isysroot", SDK_PATH,
+        "-F" + FW_32,
+        "-framework", "CydiaSubstrate",
+        "-framework", "Foundation",
+        "-framework", "UIKit",
+        "-framework", "CoreGraphics",
+        "-framework", "QuartzCore",
+        "-framework", "CoreFoundation",
+        "-framework", "Security",
+        "-lobjc",
+        "-install_name", "/Library/MobileSubstrate/DynamicLibraries/aa-xp.dylib",
+        "-o", slice_path
+    ] + objs, check=True)
+    slices.append(slice_path)
+
+out_dylib = os.path.join(BUILD_DIR, "aa-xp.dylib")
+subprocess.run(["lipo", "-create"] + slices + ["-output", out_dylib], check=True)
 
 # Patch LC_VERSION_MIN_IPHONEOS to version 7.0 (0x00070000) for iOS 7/8 compatibility
-print("Patching LC_VERSION_MIN_IPHONEOS to iOS 7.0...")
 with open(out_dylib, "rb") as f:
     data = bytearray(f.read())
 
@@ -110,10 +123,4 @@ with open(out_dylib, "wb") as f:
     f.write(data)
 
 print(f"Patched {patched} LC_VERSION_MIN_IPHONEOS headers to 7.0")
-subprocess.run(["codesign", "-f", "-s", "-", out_dylib], check=True)
 print("Build successful:", out_dylib)
-
-res = subprocess.run(["lipo", "-info", out_dylib], capture_output=True, text=True)
-print(res.stdout.strip())
-res = subprocess.run(["otool", "-L", out_dylib], capture_output=True, text=True)
-print(res.stdout.strip())

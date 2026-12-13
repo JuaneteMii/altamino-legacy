@@ -109,22 +109,6 @@ static UIWindow *AASettingsKeyWindow(void) {
     UIApplication *application = [UIApplication sharedApplication];
     UIWindow *fallback = nil;
 
-    if (@available(iOS 13.0, *)) {
-        for (UIScene *scene in application.connectedScenes) {
-            if (![scene isKindOfClass:[UIWindowScene class]]) {
-                continue;
-            }
-            for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-                if (window.isKeyWindow) {
-                    return window;
-                }
-                if (!fallback) {
-                    fallback = window;
-                }
-            }
-        }
-    }
-
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
     if (!fallback) {
