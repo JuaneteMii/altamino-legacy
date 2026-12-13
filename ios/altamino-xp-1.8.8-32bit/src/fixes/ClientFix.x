@@ -117,6 +117,102 @@ static NSString *calculateAltaminoMsgSig(NSData *bodyData) {
     return [sigData base64EncodedStringWithOptions:0];
 }
 
+// ── 3b. Persistent AUID helper for authenticated requests ───────────────────────
+static NSString *g_altaminoAUID = nil;
+static NSString *getSavedAltaminoAUID(void) {
+    if (!g_altaminoAUID) {
+        NSString *s = [[NSUserDefaults standardUserDefaults] stringForKey:@"AltAmino_Saved_AUID"];
+        if (s && s.length > 0) g_altaminoAUID = [s copy];
+    }
+    return g_altaminoAUID;
+}
+static void saveAltaminoAUID(NSString *uid) {
+    if (!uid || ![uid isKindOfClass:[NSString class]] || uid.length < 30) return;
+    if (g_altaminoAUID && [g_altaminoAUID isEqualToString:uid]) return;
+    g_altaminoAUID = [uid copy];
+    [[NSUserDefaults standardUserDefaults] setObject:g_altaminoAUID forKey:@"AltAmino_Saved_AUID"];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+
+static NSData *normalizeAltaminoJSONBody(NSData *data) {
+    if (!data || data.length == 0) return data;
+    NSError *err = nil;
+    id json = [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:&err];
+    if (!err && [json isKindOfClass:[NSMutableDictionary class]]) {
+        NSMutableDictionary *dict = (NSMutableDictionary *)json;
+        if (dict[@"deviceID"]) {
+            dict[@"deviceID"] = getValidAltaminoDeviceID();
+        }
+        if (dict[@"secret"]) {
+            NSString *sec = [NSString stringWithFormat:@"%@", dict[@"secret"]];
+            if ([sec hasPrefix:@"31 "]) {
+                NSArray *parts = [sec componentsSeparatedByString:@" "];
+                if (parts.count > 1) saveAltaminoAUID(parts[1]);
+            } else if (![sec hasPrefix:@"0 "] && ![sec hasPrefix:@"54 "]) {
+                dict[@"secret"] = [NSString stringWithFormat:@"0 %@", sec];
+            }
+        }
+        if (!dict[@"email"] && dict[@"identity"]) {
+            dict[@"email"] = dict[@"identity"];
+        }
+        long long nowMs = (long long)([[NSDate date] timeIntervalSince1970] * 1000.0);
+        dict[@"timestamp"] = @(nowMs);
+
+        NSData *newData = [NSJSONSerialization dataWithJSONObject:dict options:0 error:nil];
+        if (newData) return newData;
+    }
+    return data;
+}
+
+static NSString *normalizeContentType(NSString *ct) {
+    if (!ct) return ct;
+    NSString *lower = [ct lowercaseString];
+    if ([lower containsString:@"application/json"]) {
+        return @"application/json; charset=utf-8";
+    }
+    return ct;
+}
+
+static NSURLRequest *finalizeAltaminoRequest(NSURLRequest *req) {
+    if (!req) return req;
+    NSString *urlStr = req.URL.absoluteString;
+    if (!urlStr || ![urlStr containsString:@"altamino.top"]) return req;
+
+    NSMutableURLRequest *mr = [req mutableCopy];
+    [mr setValue:buildCompliantUserAgent() forHTTPHeaderField:@"User-Agent"];
+    [mr setValue:getValidAltaminoDeviceID() forHTTPHeaderField:@"NDCDEVICEID"];
+
+    NSString *ct = [mr valueForHTTPHeaderField:@"Content-Type"];
+    if (ct) {
+        [mr setValue:normalizeContentType(ct) forHTTPHeaderField:@"Content-Type"];
+    }
+
+    if ([mr valueForHTTPHeaderField:@"NDCAUTH"] && ![mr valueForHTTPHeaderField:@"AUID"]) {
+        NSString *auid = getSavedAltaminoAUID();
+        if (auid) {
+            [mr setValue:auid forHTTPHeaderField:@"AUID"];
+        }
+    }
+
+    NSData *body = mr.HTTPBody;
+    if (body && body.length > 0) {
+        body = normalizeAltaminoJSONBody(body);
+        mr.HTTPBody = body;
+        NSString *sig = calculateAltaminoMsgSig(body);
+        if (sig) {
+            [mr setValue:sig forHTTPHeaderField:@"NDC-MSG-SIG"];
+        }
+        [mr setValue:[NSString stringWithFormat:@"%lu", (unsigned long)body.length] forHTTPHeaderField:@"Content-Length"];
+        if (![mr valueForHTTPHeaderField:@"Content-Type"]) {
+            [mr setValue:@"application/json; charset=utf-8" forHTTPHeaderField:@"Content-Type"];
+        }
+        if ([urlStr containsString:@"/message"]) {
+            NSLog(@"[AltAmino-Msg] POST %@ CT=%@ CL=%lu SIG=%@", urlStr, [mr valueForHTTPHeaderField:@"Content-Type"], (unsigned long)body.length, sig);
+        }
+    }
+    return mr;
+}
+
 // ── 4. Hook NSUserDefaults ────────────────────────────────────────────────────
 %hook NSUserDefaults
 
@@ -190,6 +286,10 @@ static NSString *calculateAltaminoMsgSig(NSData *bodyData) {
         %orig(getValidAltaminoDeviceID(), field);
         return;
     }
+    if ([field caseInsensitiveCompare:@"Content-Type"] == NSOrderedSame) {
+        %orig(normalizeContentType(value), field);
+        return;
+    }
     if ([field caseInsensitiveCompare:@"NDC-MSG-SIG"] == NSOrderedSame) {
         if (self.HTTPBody && self.HTTPBody.length > 0) {
             NSString *sig = calculateAltaminoMsgSig(self.HTTPBody);
@@ -215,6 +315,10 @@ static NSString *calculateAltaminoMsgSig(NSData *bodyData) {
         %orig(getValidAltaminoDeviceID(), field);
         return;
     }
+    if ([field caseInsensitiveCompare:@"Content-Type"] == NSOrderedSame) {
+        %orig(normalizeContentType(value), field);
+        return;
+    }
     if ([field caseInsensitiveCompare:@"NDC-MSG-SIG"] == NSOrderedSame) {
         if (self.HTTPBody && self.HTTPBody.length > 0) {
             NSString *sig = calculateAltaminoMsgSig(self.HTTPBody);
@@ -230,6 +334,19 @@ static NSString *calculateAltaminoMsgSig(NSData *bodyData) {
 - (void)setAllHTTPHeaderFields:(NSDictionary<NSString *,NSString *> *)headerFields {
     if (headerFields) {
         NSMutableDictionary *m = [headerFields mutableCopy];
+        for (NSString *k in [headerFields allKeys]) {
+            if ([k caseInsensitiveCompare:@"Content-Type"] == NSOrderedSame) {
+                NSString *v = headerFields[k];
+                [m removeObjectForKey:k];
+                m[@"Content-Type"] = normalizeContentType(v);
+            } else if ([k caseInsensitiveCompare:@"NDCDEVICEID"] == NSOrderedSame) {
+                [m removeObjectForKey:k];
+            } else if ([k caseInsensitiveCompare:@"User-Agent"] == NSOrderedSame) {
+                [m removeObjectForKey:k];
+            } else if ([k caseInsensitiveCompare:@"NDC-MSG-SIG"] == NSOrderedSame) {
+                [m removeObjectForKey:k];
+            }
+        }
         m[@"NDCDEVICEID"] = getValidAltaminoDeviceID();
         m[@"User-Agent"] = buildCompliantUserAgent();
         if (self.HTTPBody && self.HTTPBody.length > 0) {
@@ -245,6 +362,7 @@ static NSString *calculateAltaminoMsgSig(NSData *bodyData) {
 }
 
 - (void)setHTTPBody:(NSData *)data {
+    NSData *finalData = data;
     if (data && data.length > 0) {
         NSError *err = nil;
         id json = [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:&err];
@@ -261,7 +379,10 @@ static NSString *calculateAltaminoMsgSig(NSData *bodyData) {
             // 2. Auth login normalization for AltAmino backend
             if (dict[@"secret"]) {
                 NSString *sec = [NSString stringWithFormat:@"%@", dict[@"secret"]];
-                if (![sec hasPrefix:@"0 "] && ![sec hasPrefix:@"54 "] && ![sec hasPrefix:@"31 "]) {
+                if ([sec hasPrefix:@"31 "]) {
+                    NSArray *parts = [sec componentsSeparatedByString:@" "];
+                    if (parts.count > 1) saveAltaminoAUID(parts[1]);
+                } else if (![sec hasPrefix:@"0 "] && ![sec hasPrefix:@"54 "]) {
                     dict[@"secret"] = [NSString stringWithFormat:@"0 %@", sec];
                     modified = YES;
                     NSLog(@"[AltAmino-Auth] Formatted secret with '0 ' prefix for AltAmino backend");
@@ -273,27 +394,151 @@ static NSString *calculateAltaminoMsgSig(NSData *bodyData) {
                 NSLog(@"[AltAmino-Auth] Mapped identity to email: %@", dict[@"email"]);
             }
 
+            // 3. Ensure fresh UTC millisecond timestamp for AltAmino (prevents 10501 on chat/message POSTs)
+            long long nowMs = (long long)([[NSDate date] timeIntervalSince1970] * 1000.0);
+            dict[@"timestamp"] = @(nowMs);
+            modified = YES;
+
             if (modified) {
                 NSData *newData = [NSJSONSerialization dataWithJSONObject:dict options:0 error:nil];
                 if (newData) {
-                    // Update Content-Length to match modified payload length
-                    NSString *lenStr = [NSString stringWithFormat:@"%lu", (unsigned long)newData.length];
-                    [self setValue:lenStr forHTTPHeaderField:@"Content-Length"];
-
-                    // Recalculate NDC-MSG-SIG for modified payload
-                    NSString *newSig = calculateAltaminoMsgSig(newData);
-                    if (newSig) {
-                        [self setValue:newSig forHTTPHeaderField:@"NDC-MSG-SIG"];
-                        NSLog(@"[AltAmino-Auth] Recalculated NDC-MSG-SIG: %@", newSig);
-                    }
-
-                    %orig(newData);
-                    return;
+                    finalData = newData;
                 }
             }
         }
     }
-    %orig(data);
+
+    // Set body FIRST so self.HTTPBody matches when recalculating NDC-MSG-SIG
+    %orig(finalData);
+
+    // ALWAYS recalculate Content-Length and NDC-MSG-SIG for any non-empty body (including chat messages!)
+    if (finalData && finalData.length > 0) {
+        NSString *lenStr = [NSString stringWithFormat:@"%lu", (unsigned long)finalData.length];
+        [self setValue:lenStr forHTTPHeaderField:@"Content-Length"];
+
+        NSString *newSig = calculateAltaminoMsgSig(finalData);
+        if (newSig) {
+            [self setValue:newSig forHTTPHeaderField:@"NDC-MSG-SIG"];
+        }
+    }
+}
+
+%end
+
+// ── 6b. Hook NSURLSession & NSJSONSerialization ──────────────────────────────
+%hook NSURLSession
+
+- (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request {
+    return %orig(finalizeAltaminoRequest(request));
+}
+
+- (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request completionHandler:(void (^)(NSData *, NSURLResponse *, NSError *))completionHandler {
+    return %orig(finalizeAltaminoRequest(request), completionHandler);
+}
+
+- (NSURLSessionUploadTask *)uploadTaskWithRequest:(NSURLRequest *)request fromData:(NSData *)bodyData {
+    NSURLRequest *req = finalizeAltaminoRequest(request);
+    NSData *finalBody = bodyData;
+    if (bodyData && bodyData.length > 0 && req.URL.absoluteString && [req.URL.absoluteString containsString:@"altamino.top"]) {
+        finalBody = normalizeAltaminoJSONBody(bodyData);
+        NSMutableURLRequest *mr = [req mutableCopy];
+        NSString *sig = calculateAltaminoMsgSig(finalBody);
+        if (sig) [mr setValue:sig forHTTPHeaderField:@"NDC-MSG-SIG"];
+        [mr setValue:[NSString stringWithFormat:@"%lu", (unsigned long)finalBody.length] forHTTPHeaderField:@"Content-Length"];
+        if ([req.URL.absoluteString containsString:@"/message"]) {
+            NSLog(@"[AltAmino-Msg] UPLOAD %@ CT=%@ CL=%lu SIG=%@", req.URL.absoluteString, [mr valueForHTTPHeaderField:@"Content-Type"], (unsigned long)finalBody.length, sig);
+        }
+        req = mr;
+    }
+    return %orig(req, finalBody);
+}
+
+- (NSURLSessionUploadTask *)uploadTaskWithRequest:(NSURLRequest *)request fromData:(NSData *)bodyData completionHandler:(void (^)(NSData *, NSURLResponse *, NSError *))completionHandler {
+    NSURLRequest *req = finalizeAltaminoRequest(request);
+    NSData *finalBody = bodyData;
+    if (bodyData && bodyData.length > 0 && req.URL.absoluteString && [req.URL.absoluteString containsString:@"altamino.top"]) {
+        finalBody = normalizeAltaminoJSONBody(bodyData);
+        NSMutableURLRequest *mr = [req mutableCopy];
+        NSString *sig = calculateAltaminoMsgSig(finalBody);
+        if (sig) [mr setValue:sig forHTTPHeaderField:@"NDC-MSG-SIG"];
+        [mr setValue:[NSString stringWithFormat:@"%lu", (unsigned long)finalBody.length] forHTTPHeaderField:@"Content-Length"];
+        if ([req.URL.absoluteString containsString:@"/message"]) {
+            NSLog(@"[AltAmino-Msg] UPLOAD-CB %@ CT=%@ CL=%lu SIG=%@", req.URL.absoluteString, [mr valueForHTTPHeaderField:@"Content-Type"], (unsigned long)finalBody.length, sig);
+        }
+        req = mr;
+    }
+    return %orig(req, finalBody, completionHandler);
+}
+
+%end
+
+%hook __NSURLSessionLocal
+
+- (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request {
+    return %orig(finalizeAltaminoRequest(request));
+}
+
+- (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request completionHandler:(void (^)(NSData *, NSURLResponse *, NSError *))completionHandler {
+    return %orig(finalizeAltaminoRequest(request), completionHandler);
+}
+
+- (NSURLSessionUploadTask *)uploadTaskWithRequest:(NSURLRequest *)request fromData:(NSData *)bodyData {
+    NSURLRequest *req = finalizeAltaminoRequest(request);
+    NSData *finalBody = bodyData;
+    if (bodyData && bodyData.length > 0 && req.URL.absoluteString && [req.URL.absoluteString containsString:@"altamino.top"]) {
+        finalBody = normalizeAltaminoJSONBody(bodyData);
+        NSMutableURLRequest *mr = [req mutableCopy];
+        NSString *sig = calculateAltaminoMsgSig(finalBody);
+        if (sig) [mr setValue:sig forHTTPHeaderField:@"NDC-MSG-SIG"];
+        [mr setValue:[NSString stringWithFormat:@"%lu", (unsigned long)finalBody.length] forHTTPHeaderField:@"Content-Length"];
+        req = mr;
+    }
+    return %orig(req, finalBody);
+}
+
+- (NSURLSessionUploadTask *)uploadTaskWithRequest:(NSURLRequest *)request fromData:(NSData *)bodyData completionHandler:(void (^)(NSData *, NSURLResponse *, NSError *))completionHandler {
+    NSURLRequest *req = finalizeAltaminoRequest(request);
+    NSData *finalBody = bodyData;
+    if (bodyData && bodyData.length > 0 && req.URL.absoluteString && [req.URL.absoluteString containsString:@"altamino.top"]) {
+        finalBody = normalizeAltaminoJSONBody(bodyData);
+        NSMutableURLRequest *mr = [req mutableCopy];
+        NSString *sig = calculateAltaminoMsgSig(finalBody);
+        if (sig) [mr setValue:sig forHTTPHeaderField:@"NDC-MSG-SIG"];
+        [mr setValue:[NSString stringWithFormat:@"%lu", (unsigned long)finalBody.length] forHTTPHeaderField:@"Content-Length"];
+        req = mr;
+    }
+    return %orig(req, finalBody, completionHandler);
+}
+
+%end
+
+%hook NSURLConnection
+
+- (id)initWithRequest:(NSURLRequest *)request delegate:(id)delegate {
+    return %orig(finalizeAltaminoRequest(request), delegate);
+}
+
+- (id)initWithRequest:(NSURLRequest *)request delegate:(id)delegate startImmediately:(BOOL)startImmediately {
+    return %orig(finalizeAltaminoRequest(request), delegate, startImmediately);
+}
+
++ (NSData *)sendSynchronousRequest:(NSURLRequest *)request returningResponse:(NSURLResponse **)response error:(NSError **)error {
+    return %orig(finalizeAltaminoRequest(request), response, error);
+}
+
+%end
+
+%hook NSJSONSerialization
+
++ (id)JSONObjectWithData:(NSData *)data options:(NSJSONReadingOptions)opt error:(NSError **)error {
+    id r = %orig(data, opt, error);
+    if (r && [r isKindOfClass:[NSDictionary class]]) {
+        id auid = [(NSDictionary *)r objectForKey:@"auid"];
+        if (auid && [auid isKindOfClass:[NSString class]] && [(NSDictionary *)r objectForKey:@"sid"]) {
+            saveAltaminoAUID(auid);
+        }
+    }
+    return r;
 }
 
 %end
@@ -314,7 +559,16 @@ static NSString *calculateAltaminoMsgSig(NSData *bodyData) {
 
 %end
 
-// NDCSRWebSocket does not exist in 1.8.8 (uses REST polling)
+// ── 8. Hook NDCSRWebSocket (for real-time WebSocket connection) ───────────────
+%hook NDCSRWebSocket
+
+- (void)connectToURL:(NSURL *)url userID:(id)userID token:(id)token deviceID:(NSString *)deviceID {
+    NSString *validDID = getValidAltaminoDeviceID();
+    NSLog(@"[AltAmino-ClientFix] NDCSRWebSocket connectToURL with validDID: %@", validDID);
+    %orig(url, userID, token, validDID);
+}
+
+%end
 
 // ── 9. Dynamic Method Swizzling for all NDC / DTK / Main classes ─────────────
 static id Altamino_DeviceID_IMP(id self, SEL _cmd) {

@@ -21,10 +21,7 @@
 }
 
 - (void)setQueryDescriptor:(NSObject *)queryDescriptor {
-    NDCContext *ctx = [self respondsToSelector:@selector(ndc_context)] ? [self ndc_context] : nil;
-    if (ctx && [ctx respondsToSelector:@selector(communityID)]) {
-        [self setCommunityID:[ctx communityID]];
-    }
+    [self setCommunityID:[[self ndc_context] communityID]];
     %orig(queryDescriptor);
 }
 
