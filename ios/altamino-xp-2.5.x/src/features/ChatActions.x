@@ -52,18 +52,27 @@ void AAEditMessage(NDCChatMessageListViewController *chat, NDCChatMessage *messa
 
 %new
 - (void)aa_swipe:(UISwipeGestureRecognizer *)gesture {
-  NDCChatMessage *message = [self message];
-  if (!message.messageID.length || message.isDeleted || message.isHidden) return;
-  UIResponder *parent = self;
-  while (parent && ![parent isKindOfClass:%c(NDCChatMessageListViewController)]) {
-    parent = parent.nextResponder;
-  }
-  if (!parent) return;
-  if (gesture.direction == UISwipeGestureRecognizerDirectionRight) {
-    if ([self respondsToSelector:@selector(replyChatMessage:)]) [self replyChatMessage:gesture];
-  } else if (message.type == 0 && !message.media && message.content.length &&
-             !AAIsViewOnce(message)) {
-    AAEditMessage((NDCChatMessageListViewController *)parent, message);
+  @try {
+    if (![self respondsToSelector:@selector(message)]) return;
+    NDCChatMessage *message = [self message];
+    if (!message || ![message respondsToSelector:@selector(messageID)] || !message.messageID.length) return;
+    if ([message respondsToSelector:@selector(isDeleted)] && message.isDeleted) return;
+    if ([message respondsToSelector:@selector(isHidden)] && message.isHidden) return;
+    UIResponder *parent = self;
+    while (parent && ![parent isKindOfClass:%c(NDCChatMessageListViewController)]) {
+      parent = parent.nextResponder;
+    }
+    if (!parent) return;
+    if (gesture.direction == UISwipeGestureRecognizerDirectionRight) {
+      if ([self respondsToSelector:@selector(replyChatMessage:)]) [self replyChatMessage:gesture];
+    } else if ([message respondsToSelector:@selector(type)] && message.type == 0 &&
+               (![message respondsToSelector:@selector(media)] || !message.media) &&
+               [message respondsToSelector:@selector(content)] && message.content.length &&
+               !AAIsViewOnce(message)) {
+      AAEditMessage((NDCChatMessageListViewController *)parent, message);
+    }
+  } @catch (NSException *e) {
+    return;
   }
 }
 %end

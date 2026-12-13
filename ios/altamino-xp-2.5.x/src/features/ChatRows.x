@@ -44,7 +44,12 @@ static AAThreadUI *AAState(AAChat *chat) {
 }
 
 static BOOL AALive(NDCChatMessage *m) {
-  return m.messageID.length && !m.isDeleted && !m.isHidden && m.type < 100;
+  if (!m) return NO;
+  if (![m respondsToSelector:@selector(messageID)] || !m.messageID.length) return NO;
+  if ([m respondsToSelector:@selector(isDeleted)] && m.isDeleted) return NO;
+  if ([m respondsToSelector:@selector(isHidden)] && m.isHidden) return NO;
+  if ([m respondsToSelector:@selector(type)] && m.type >= 100) return NO;
+  return YES;
 }
 NSArray *AACurrentReactions(NDCChatMessage *m) { return objc_getAssociatedObject(m,&AAReactionKey); }
 static NSArray *AAGroup(NDCChatMessage *m) { return objc_getAssociatedObject(m,&AAGroupKey); }
@@ -606,9 +611,14 @@ static void AAQuickHold(UIView *view, NSInteger depth) {
   if (self.window) AAQuickHold(self.contentView, 4);
 }
 - (void)didLongPressOnBubbleBox:(UILongPressGestureRecognizer *)press {
-  AAChat *chat = AAParent(self);
-  if (!chat || !AALive(self.message) || !AABuild(chat,self.message)) { %orig; return; }
-  if (press.state == UIGestureRecognizerStateBegan) AAMessageMenu(chat,self);
+  @try {
+    AAChat *chat = AAParent(self);
+    NDCChatMessage *msg = [self respondsToSelector:@selector(message)] ? self.message : nil;
+    if (!chat || !AALive(msg) || !AABuild(chat,msg)) { %orig; return; }
+    if (press.state == UIGestureRecognizerStateBegan) AAMessageMenu(chat,self);
+  } @catch (NSException *e) {
+    %orig;
+  }
 }
 - (void)prepareForReuse {
   if (objc_getAssociatedObject(self,&AAControlsKey)) {
