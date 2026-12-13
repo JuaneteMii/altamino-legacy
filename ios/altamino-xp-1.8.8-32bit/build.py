@@ -10,7 +10,6 @@ SDK_PATH = os.path.join(SCRATCH_DIR, "sdk/iPhoneOS14.5.sdk")
 BUILD_DIR = os.path.join(BASE_DIR, "build")
 INCLUDE_DIR = os.path.join(BASE_DIR, "include")
 SRC_DIR = os.path.join(BASE_DIR, "src")
-FW_32 = os.path.join(SCRATCH_DIR, "fw_32")
 
 os.makedirs(BUILD_DIR, exist_ok=True)
 os.makedirs(INCLUDE_DIR, exist_ok=True)
@@ -34,6 +33,7 @@ x_files = [
 ]
 
 plain_m_files = [
+    "src/substrate_stub.m",
     "src/iOS8Compat.m",
     "src/settings/AALocalization.m",
     "src/settings/AASettings.m",
@@ -58,54 +58,48 @@ for src in x_files:
 for src in plain_m_files:
     m_files.append(os.path.join(BASE_DIR, src))
 
-# Compile each arch with -miphoneos-version-min=8.0 (avoids iOS 9+ ___NSArray0__ and iOS 10+ objc_unsafeClaimAutoreleasedReturnValue),
-# then link with -miphoneos-version-min=9.0 (avoids missing libarclite_iphoneos.a in modern Xcode) and patch LC_VERSION_MIN_IPHONEOS to 7.0.
-slices = []
-for arch in ("armv7", "armv7s"):
-    objs = []
-    obj_dir = os.path.join(BUILD_DIR, f"obj_{arch}")
-    os.makedirs(obj_dir, exist_ok=True)
-    for mf in m_files:
-        obj = os.path.join(obj_dir, os.path.splitext(os.path.basename(mf))[0] + ".o")
-        subprocess.run([
-            "clang", "-c", mf, "-o", obj,
-            "-arch", arch,
-            "-miphoneos-version-min=8.0",
-            "-isysroot", SDK_PATH,
-            "-I" + INCLUDE_DIR,
-            "-I" + SRC_DIR,
-            "-I" + os.path.join(SRC_DIR, "settings"),
-            "-I" + os.path.join(SRC_DIR, "fixes"),
-            "-I" + os.path.join(SRC_DIR, "features"),
-            "-fobjc-arc", "-O2",
-            "-Wno-deprecated-declarations",
-            "-Wno-unguarded-availability-new",
-            "-Wno-arc-performSelector-leaks",
-        ], check=True)
-        objs.append(obj)
-
-    slice_path = os.path.join(BUILD_DIR, f"aa-xp_{arch}.dylib")
+# Build thin armv7, Substrate-free (pure ObjC MSHookMessageEx), unsigned dylib for iOS 7/8/9/10.
+# Compile objects with -miphoneos-version-min=8.0 (zero iOS 9+/10+ symbols), link with 9.0 (no libarclite),
+# then patch LC_VERSION_MIN_IPHONEOS to 7.0.
+arch = "armv7"
+objs = []
+obj_dir = os.path.join(BUILD_DIR, f"obj_{arch}")
+os.makedirs(obj_dir, exist_ok=True)
+for mf in m_files:
+    obj = os.path.join(obj_dir, os.path.splitext(os.path.basename(mf))[0] + ".o")
     subprocess.run([
-        "clang", "-dynamiclib",
+        "clang", "-c", mf, "-o", obj,
         "-arch", arch,
-        "-miphoneos-version-min=9.0",
+        "-miphoneos-version-min=8.0",
         "-isysroot", SDK_PATH,
-        "-F" + FW_32,
-        "-framework", "CydiaSubstrate",
-        "-framework", "Foundation",
-        "-framework", "UIKit",
-        "-framework", "CoreGraphics",
-        "-framework", "QuartzCore",
-        "-framework", "CoreFoundation",
-        "-framework", "Security",
-        "-lobjc",
-        "-install_name", "/Library/MobileSubstrate/DynamicLibraries/aa-xp.dylib",
-        "-o", slice_path
-    ] + objs, check=True)
-    slices.append(slice_path)
+        "-I" + INCLUDE_DIR,
+        "-I" + SRC_DIR,
+        "-I" + os.path.join(SRC_DIR, "settings"),
+        "-I" + os.path.join(SRC_DIR, "fixes"),
+        "-I" + os.path.join(SRC_DIR, "features"),
+        "-fobjc-arc", "-O2",
+        "-Wno-deprecated-declarations",
+        "-Wno-unguarded-availability-new",
+        "-Wno-arc-performSelector-leaks",
+    ], check=True)
+    objs.append(obj)
 
 out_dylib = os.path.join(BUILD_DIR, "aa-xp.dylib")
-subprocess.run(["lipo", "-create"] + slices + ["-output", out_dylib], check=True)
+subprocess.run([
+    "clang", "-dynamiclib",
+    "-arch", arch,
+    "-miphoneos-version-min=9.0",
+    "-isysroot", SDK_PATH,
+    "-framework", "Foundation",
+    "-framework", "UIKit",
+    "-framework", "CoreGraphics",
+    "-framework", "QuartzCore",
+    "-framework", "CoreFoundation",
+    "-framework", "Security",
+    "-lobjc",
+    "-install_name", "/Library/MobileSubstrate/DynamicLibraries/aa-xp.dylib",
+    "-o", out_dylib
+] + objs, check=True)
 
 # Patch LC_VERSION_MIN_IPHONEOS to version 7.0 (0x00070000) for iOS 7/8 compatibility
 with open(out_dylib, "rb") as f:
@@ -124,3 +118,5 @@ with open(out_dylib, "wb") as f:
 
 print(f"Patched {patched} LC_VERSION_MIN_IPHONEOS headers to 7.0")
 print("Build successful:", out_dylib)
+subprocess.run(["lipo", "-info", out_dylib], check=True)
+subprocess.run(["otool", "-L", out_dylib], check=True)
