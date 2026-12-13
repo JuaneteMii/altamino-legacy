@@ -14,6 +14,20 @@ It should be compatible with a lot of versions both on Android and iOS, however 
 
 ---
 
+## AltAmino Legacy Patcher (Android App)
+
+You no longer need a PC or `apktool` to patch Android APKs! **AltAmino Legacy Patcher** is a native Android app (`Android 5.0+`) that patches and signs classic Amino APKs directly on your phone:
+
+- **Download latest APK:** [AltAmino Legacy Patcher v1.0.4 (GitHub Release)](https://github.com/JuaneteMii/altamino-legacy/releases/tag/patcher-v1.0.4)
+- **Automatic APK detection:** Reads the APK version and automatically detects whether it is a **Master** (`com.narvii.amino.master`) or **Community (`x`)** app.
+- **One-tap Master patching:** Master APKs are patched immediately without extra steps.
+- **Automatic Community conversion:** For standalone Community (`x`) APKs, paste any AltAmino community link (or ID like `24` / `x24`) and the patcher automatically resolves the **Community ID**, fetches `community.json`, and updates the **app name** and **launcher icon** to match the community.
+- **Side-by-side coexistence:** Assigns a unique package ID per version and community (`com.altamino.master.v<ver>` or `com.altamino.x<id>.v<ver>`) so you can keep as many patched versions installed at the same time as you want.
+- **Custom server domain:** Quickly switch between `altamino.top`, `mirror.altamino.top`, or any custom domain.
+- **100% on-device:** Uses `smali-dexlib2`, `ARSCLib`, and Google `apksig` (v1/v2/v3 signing) natively on Android, with automatic **English & Spanish** UI.
+
+---
+
 ## How It Works (Technical Overview)
 
 Legacy Narvii clients fail against modern AltAmino servers for several protocol and compatibility reasons. **AltAmino Legacy** bridges every gap:
@@ -76,11 +90,12 @@ AltAmino-Legacy/
 │       ├── NilKeyCrashFix.m
 │       └── build.sh
 └── android/
+    ├── patcher-app/             # Native Android on-device APK Patcher app (Gradle project)
     ├── smali/
     │   ├── v1.8-v3.4/NativeHelper.smali
     │   └── v1.0-v1.1/NativeHelper.smali
     └── scripts/
-        └── patch_amino_apk.py   # Automated APK patcher (Master & Standalone)
+        └── patch_amino_apk.py   # CLI APK patcher (Master & Standalone)
 ```
 
 ---
