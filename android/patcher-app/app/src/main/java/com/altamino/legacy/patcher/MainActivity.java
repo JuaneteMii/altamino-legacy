@@ -257,10 +257,10 @@ public class MainActivity extends AppCompatActivity {
                     layoutResultActions.setVisibility(View.VISIBLE);
                     Toast.makeText(this, "¡APK parcheado y firmado!", Toast.LENGTH_SHORT).show();
                 });
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 mainHandler.post(() -> {
                     setBusy(false);
-                    appendLog("ERROR durante el parcheo: " + e.getMessage());
+                    appendLog("ERROR durante el parcheo: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                     Toast.makeText(this, "Error: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 });
             }
