@@ -9,6 +9,7 @@ import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c;
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31c;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31i;
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile;
 import com.android.tools.smali.dexlib2.iface.ClassDef;
@@ -23,9 +24,15 @@ import com.android.tools.smali.dexlib2.iface.reference.StringReference;
 import com.android.tools.smali.dexlib2.immutable.ImmutableClassDef;
 import com.android.tools.smali.dexlib2.immutable.ImmutableDexFile;
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod;
-import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c;
-import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction31c;
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference;
+import com.android.tools.smali.dexlib2.rewriter.DexRewriter;
+import com.android.tools.smali.dexlib2.rewriter.MethodImplementationRewriter;
+import com.android.tools.smali.dexlib2.rewriter.MethodParameterRewriter;
+import com.android.tools.smali.dexlib2.rewriter.Rewriter;
+import com.android.tools.smali.dexlib2.rewriter.RewriterModule;
+import com.android.tools.smali.dexlib2.rewriter.Rewriters;
+import com.android.tools.smali.dexlib2.iface.MethodParameter;
+import com.android.tools.smali.dexlib2.iface.debug.DebugItem;
 import com.android.tools.smali.dexlib2.writer.io.MemoryDataStore;
 import com.android.tools.smali.dexlib2.writer.pool.DexPool;
 
@@ -33,6 +40,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -92,9 +100,44 @@ public class DexPatcher {
             return null;
         }
 
-        ImmutableDexFile newDex = new ImmutableDexFile(dexFile.getOpcodes(), outClasses);
+        // Strip debug_info_item parameter names & debug items to prevent ART verifier
+        // "Bad index for debug_info_item parameter_name" errors on older obfuscated DEX files.
+        DexRewriter debugStripper = new DexRewriter(new RewriterModule() {
+            @Override
+            public Rewriter<MethodParameter> getMethodParameterRewriter(Rewriters rewriters) {
+                return new MethodParameterRewriter(rewriters) {
+                    @Override
+                    public MethodParameter rewrite(MethodParameter param) {
+                        return new RewrittenMethodParameter(param) {
+                            @Override
+                            public String getName() {
+                                return null;
+                            }
+                        };
+                    }
+                };
+            }
+
+            @Override
+            public Rewriter<MethodImplementation> getMethodImplementationRewriter(Rewriters rewriters) {
+                return new MethodImplementationRewriter(rewriters) {
+                    @Override
+                    public MethodImplementation rewrite(MethodImplementation impl) {
+                        return new RewrittenMethodImplementation(impl) {
+                            @Override
+                            public Iterable<? extends DebugItem> getDebugItems() {
+                                return Collections.emptyList();
+                            }
+                        };
+                    }
+                };
+            }
+        });
+
+        DexFile cleanedDex = debugStripper.getDexFileRewriter().rewrite(
+                new ImmutableDexFile(dexFile.getOpcodes(), outClasses));
         MemoryDataStore store = new MemoryDataStore();
-        DexPool.writeTo(store, newDex);
+        DexPool.writeTo(store, cleanedDex);
         byte[] raw = store.getBuffer();
         return Arrays.copyOf(raw, store.getSize());
     }
@@ -217,9 +260,13 @@ public class DexPatcher {
             if (replaced != null && !replaced.equals(orig)) {
                 int reg = ((OneRegisterInstruction) insn).getRegisterA();
                 Opcode op = insn.getOpcode();
-                if (op == Opcode.CONST_STRING || op == Opcode.CONST_STRING_JUMBO) {
+                if (op == Opcode.CONST_STRING) {
                     mutable.replaceInstruction(i, new BuilderInstruction21c(
                             Opcode.CONST_STRING, reg, new ImmutableStringReference(replaced)));
+                    changed = true;
+                } else if (op == Opcode.CONST_STRING_JUMBO) {
+                    mutable.replaceInstruction(i, new BuilderInstruction31c(
+                            Opcode.CONST_STRING_JUMBO, reg, new ImmutableStringReference(replaced)));
                     changed = true;
                 }
             }

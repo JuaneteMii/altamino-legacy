@@ -140,12 +140,59 @@ public class ApkPatcher {
     }
 
     private static void rewriteElementRecursive(ResXmlElement el, String oldPkg, String newPkg) {
+        String tag = el.getName();
+        boolean isComponentTag = "application".equals(tag)
+                || "activity".equals(tag)
+                || "activity-alias".equals(tag)
+                || "service".equals(tag)
+                || "receiver".equals(tag)
+                || "provider".equals(tag);
+        boolean isPermTag = "permission".equals(tag)
+                || "uses-permission".equals(tag)
+                || "uses-permission-sdk-23".equals(tag);
+
         Iterator<ResXmlAttribute> it = el.getAttributes();
         while (it.hasNext()) {
             ResXmlAttribute attr = it.next();
-            if (attr.getValueType() == ValueType.STRING) {
-                String val = attr.getValueAsString();
-                if (val == null) continue;
+            if (attr.getValueType() != ValueType.STRING) continue;
+            String val = attr.getValueAsString();
+            if (val == null || val.isEmpty()) continue;
+
+            String attrName = attr.getName();
+            int resId = attr.getNameId();
+            boolean isAndroidName = (resId == 0x01010003) || "name".equals(attrName);
+            boolean isTargetActivity = (resId == 0x01010402) || "targetActivity".equals(attrName);
+            boolean isAuthorities = (resId == 0x01010018) || "authorities".equals(attrName);
+            boolean isPermissionAttr = (resId == 0x01010006) || "permission".equals(attrName)
+                    || "readPermission".equals(attrName) || "writePermission".equals(attrName);
+
+            // 1. Component class names (android:name / android:targetActivity):
+            // NEVER rename oldPkg -> newPkg! Instead expand relative ".Foo" -> oldPkg + ".Foo"
+            // so Android still finds the real Java class inside classes.dex.
+            if (isComponentTag && (isAndroidName || isTargetActivity)) {
+                if (val.startsWith(".")) {
+                    attr.setValueAsString(oldPkg + val);
+                } else if (!val.contains(".")) {
+                    attr.setValueAsString(oldPkg + "." + val);
+                }
+                continue;
+            }
+
+            // 2. Provider authorities: MUST be unique per installed APK!
+            if (isAuthorities) {
+                String updated = val.replace(oldPkg, newPkg);
+                updated = updated.replaceAll("com\\.narvii\\.amino\\.account\\.[^;]+", newPkg + ".account");
+                if (updated.equals(val) && !updated.contains(newPkg)) {
+                    updated = newPkg + "." + val;
+                }
+                if (!updated.equals(val)) {
+                    attr.setValueAsString(updated);
+                }
+                continue;
+            }
+
+            // 3. Custom permissions (ACCESS_ACCOUNT, C2D_MESSAGE, etc.) & category names for GCM/FCM
+            if (isPermTag || isPermissionAttr || "category".equals(tag) || "action".equals(tag)) {
                 String updated = val;
                 if (updated.contains(oldPkg)) {
                     updated = updated.replace(oldPkg, newPkg);
