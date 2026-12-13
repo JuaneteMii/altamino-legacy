@@ -58,38 +58,22 @@ for src in x_files:
 for src in plain_m_files:
     m_files.append(os.path.join(BASE_DIR, src))
 
-# Build thin armv7, Substrate-free (pure ObjC MSHookMessageEx), unsigned dylib for iOS 7/8/9/10.
-# Compile objects with -miphoneos-version-min=8.0 (zero iOS 9+/10+ symbols), link with 9.0 (no libarclite),
-# then patch LC_VERSION_MIN_IPHONEOS to 7.0.
-arch = "armv7"
-objs = []
-obj_dir = os.path.join(BUILD_DIR, f"obj_{arch}")
-os.makedirs(obj_dir, exist_ok=True)
-for mf in m_files:
-    obj = os.path.join(obj_dir, os.path.splitext(os.path.basename(mf))[0] + ".o")
-    subprocess.run([
-        "clang", "-c", mf, "-o", obj,
-        "-arch", arch,
-        "-miphoneos-version-min=8.0",
-        "-isysroot", SDK_PATH,
-        "-I" + INCLUDE_DIR,
-        "-I" + SRC_DIR,
-        "-I" + os.path.join(SRC_DIR, "settings"),
-        "-I" + os.path.join(SRC_DIR, "fixes"),
-        "-I" + os.path.join(SRC_DIR, "features"),
-        "-fobjc-arc", "-O2",
-        "-Wno-deprecated-declarations",
-        "-Wno-unguarded-availability-new",
-        "-Wno-arc-performSelector-leaks",
-    ], check=True)
-    objs.append(obj)
-
+# Exact proven iOS 7/8 32-bit recipe:
+# - thin armv7, -miphoneos-version-min=7.0, -fno-objc-arc, -fno-exceptions, -O0
+# - Substrate-free (pure ObjC MSHookMessageEx in substrate_stub.m)
+# - Clear 0x40 in __objc_imageinfo flags
+# - Set bit 0 (Thumb bit) on all __mod_init_func constructor pointers
 out_dylib = os.path.join(BUILD_DIR, "aa-xp.dylib")
 subprocess.run([
-    "clang", "-dynamiclib",
-    "-arch", arch,
-    "-miphoneos-version-min=9.0",
+    "clang",
+    "-arch", "armv7",
+    "-miphoneos-version-min=7.0",
     "-isysroot", SDK_PATH,
+    "-I" + INCLUDE_DIR,
+    "-I" + SRC_DIR,
+    "-I" + os.path.join(SRC_DIR, "settings"),
+    "-I" + os.path.join(SRC_DIR, "fixes"),
+    "-I" + os.path.join(SRC_DIR, "features"),
     "-framework", "Foundation",
     "-framework", "UIKit",
     "-framework", "CoreGraphics",
@@ -97,12 +81,16 @@ subprocess.run([
     "-framework", "CoreFoundation",
     "-framework", "Security",
     "-lobjc",
+    "-fno-objc-arc",
+    "-fno-exceptions",
+    "-dynamiclib",
+    "-Wno-deprecated-declarations",
+    "-Wno-unguarded-availability-new",
     "-install_name", "/Library/MobileSubstrate/DynamicLibraries/aa-xp.dylib",
+    "-O0",
     "-o", out_dylib
-] + objs, check=True)
+] + m_files, check=True)
 
-# Patch LC_VERSION_MIN_IPHONEOS to version 7.0 (0x00070000) for iOS 7/8 compatibility
-# AND set the Thumb bit (bit 0) on every __mod_init_func constructor pointer (Xcode 15/16 ld_prime bug on armv7!).
 with open(out_dylib, "rb") as f:
     data = bytearray(f.read())
 
@@ -110,20 +98,29 @@ LC_SEGMENT = 0x1
 LC_VERSION_MIN_IPHONEOS = 0x25
 ncmds = struct.unpack_from("<I", data, 16)[0]
 p = 28
-patched = 0
+ver_patches = 0
+imageinfo_patches = 0
 thumb_patches = 0
+
 for _ in range(ncmds):
     cmd, cmdsz = struct.unpack_from("<II", data, p)
     if cmd == LC_VERSION_MIN_IPHONEOS and cmdsz == 16:
         struct.pack_into("<I", data, p + 8, 0x00070000)
-        patched += 1
+        ver_patches += 1
     elif cmd == LC_SEGMENT:
         nsects = struct.unpack_from("<I", data, p + 48)[0]
         sh = p + 56
         for s in range(nsects):
             so = sh + s * 68
             sname = data[so:so + 16].split(b"\x00")[0]
-            if sname == b"__mod_init_func":
+            if sname == b"__objc_imageinfo":
+                sec_off = struct.unpack_from("<I", data, so + 40)[0]
+                flags_off = sec_off + 4
+                flags = struct.unpack_from("<I", data, flags_off)[0]
+                if flags & 0x40:
+                    struct.pack_into("<I", data, flags_off, flags & ~0x40)
+                    imageinfo_patches += 1
+            elif sname == b"__mod_init_func":
                 sec_sz = struct.unpack_from("<I", data, so + 36)[0]
                 sec_off = struct.unpack_from("<I", data, so + 40)[0]
                 for pp in range(sec_sz // 4):
@@ -137,7 +134,7 @@ for _ in range(ncmds):
 with open(out_dylib, "wb") as f:
     f.write(data)
 
-print(f"Patched {patched} LC_VERSION_MIN_IPHONEOS headers to 7.0, {thumb_patches} __mod_init_func Thumb bits")
+print(f"Patched: ver={ver_patches}, imageinfo={imageinfo_patches}, thumb={thumb_patches}")
 print("Build successful:", out_dylib)
 subprocess.run(["lipo", "-info", out_dylib], check=True)
 subprocess.run(["otool", "-L", out_dylib], check=True)

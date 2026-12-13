@@ -117,7 +117,7 @@
     textField.clearButtonMode = UITextFieldViewModeWhileEditing;
   }];
 
-  __weak AASettingsDomainPickerViewController *weakSelf = self;
+  __block AASettingsDomainPickerViewController *weakSelf = self;
   [alert addAction:[UIAlertAction
                        actionWithTitle:AALocalizedString(@"button.cancel")
                                  style:UIAlertActionStyleCancel

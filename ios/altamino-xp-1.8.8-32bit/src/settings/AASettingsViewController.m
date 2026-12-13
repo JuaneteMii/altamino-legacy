@@ -195,7 +195,7 @@ typedef NS_ENUM(NSInteger, AASettingsSection) {
     AASettingsLiveKitPreset preset = presetNumber.integerValue;
     NSString *host = [AASettings hostForLiveKitPreset:preset];
     NSString *title = preset == current ? [@"✓ " stringByAppendingString:host] : host;
-    __weak AASettingsViewController *weakSelf = self;
+    __block AASettingsViewController *weakSelf = self;
     [alert addAction:[UIAlertAction
                          actionWithTitle:title
                                    style:UIAlertActionStyleDefault
@@ -224,7 +224,7 @@ typedef NS_ENUM(NSInteger, AASettingsSection) {
                        message:AALocalizedString(@"alert.reset.message")
                 preferredStyle:UIAlertControllerStyleAlert];
 
-  __weak AASettingsViewController *weakSelf = self;
+  __block AASettingsViewController *weakSelf = self;
   [alert addAction:[UIAlertAction
                        actionWithTitle:AALocalizedString(@"button.cancel")
                                  style:UIAlertActionStyleCancel
