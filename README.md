@@ -8,13 +8,7 @@ All credits go to the AltAmino team developing and maintaining the AltAmino proj
 
 ## Supported Clients
 
-| Platform | Client Version | Architecture / OS | Status | Notes |
-|---|---|---|---|---|
-| **iOS** | Amino `1.8.8` (Master) | `armv7` (32-bit, iOS 7/8) | ✅ Working | Tested on iPhone 5 |
-| **iOS** | Amino `2.5.6` / `2.5.7` | `arm64` / `arm64e` (iOS 11–17+) | 🟠 Working partially | Substrate-free dylib; messages fail to send |
-| **Android** | Amino `1.0` / `1.1` (2016) | `armeabi-v7a` (Android 5+) | ✅ Working | Master & Standalone (`assets/community.json` + `/auth/login` remap) |
-| **Android** | Amino `1.8` (2017) | `armeabi-v7a` (Android 5+) | ✅ Working | Master & Standalone (`AUID` injection + `NativeHelper.smali`) |
-| **Android** | Amino `2.1` / `2.6` / `3.4` | `armeabi-v7a` (Android 5+) | ✅ Working | Master & Standalone with side-by-side package renaming |
+It should be compatible with a lot of versions both on Android and iOS, however I have only tested this on Amino 1.8.8 on a 32bit iPhone 5, 2.5.6/2.5.7 on an 64bit iPhone 6, 1.0 and 1.8 on a Galaxy S4 and 2.6 and 3.4 on a Galaxy S7 Edge.
 
 ---
 
