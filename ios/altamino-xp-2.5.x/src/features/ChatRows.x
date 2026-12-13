@@ -90,12 +90,14 @@ static CGFloat AAHeight(id<AAItem> item,CGFloat original) {
 }
 
 static void AAResize(AAChat *chat) {
+  if (!chat || ![chat respondsToSelector:@selector(tableView)]) return;
   UITableView *table = chat.tableView;
-  if (!table.window || table.hasUncommittedUpdates) return;
+  if (!table.window || ([table respondsToSelector:@selector(hasUncommittedUpdates)] && table.hasUncommittedUpdates)) return;
   [UIView performWithoutAnimation:^{ [table beginUpdates]; [table endUpdates]; }];
 }
 
 void AARefreshCells(AAChat *chat) {
+  if (!chat || ![chat respondsToSelector:@selector(tableView)]) return;
   for (UITableViewCell *cell in chat.tableView.visibleCells) [cell setNeedsLayout];
 }
 
@@ -134,6 +136,7 @@ static NSDictionary *AATileInfo(AAChat *chat, NDCChatMessage *m) {
 
 // Native chat rows can include separators and other messages between uploads.
 static BOOL AAGroupRows(AAChat *chat) {
+  if (!chat || ![chat respondsToSelector:@selector(dataSource)] || ![chat.dataSource respondsToSelector:@selector(items)]) return NO;
   NSArray *items = AAList(chat.dataSource.items);
   NSMutableDictionary *albums = [NSMutableDictionary dictionary];
   NSMutableArray *candidates = [NSMutableArray array];
@@ -193,7 +196,11 @@ void AARefreshAlbums(AAChat *chat) {
 }
 
 static void AAPoll(AAChat *chat) {
-  if (!chat.viewIfLoaded.window ||
+  @try {
+  if (!chat || !chat.viewIfLoaded.window ||
+      ![chat respondsToSelector:@selector(tableView)] ||
+      ![chat respondsToSelector:@selector(dataSource)] ||
+      ![chat.dataSource respondsToSelector:@selector(threadID)] ||
       UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
       !AABuild(chat,nil) || chat.tableView.dragging || chat.tableView.decelerating) return;
   AAThreadUI *state = AAState(chat);
@@ -201,17 +208,18 @@ static void AAPoll(AAChat *chat) {
   if (chat.presentedViewController || state.loading) return;
   NSMutableDictionary *messages = [NSMutableDictionary dictionary];
   for (AACell *cell in chat.tableView.visibleCells) {
-    if (![cell isKindOfClass:%c(NDCChatMessageBaseTableCell)]) continue;
+    if (![cell isKindOfClass:%c(NDCChatMessageBaseTableCell)] || ![cell respondsToSelector:@selector(message)]) continue;
     NDCChatMessage *m = cell.message;
     if (AALive(m) && (!AAGroup(m) || AAGroup(m).count)) messages[m.messageID] = m;
     if (messages.count==100) break;
   }
   if (!messages.count) return;
+  id<AABuilder> builder = AABuild(chat,messages.allValues.firstObject);
+  if (!builder || ![builder respondsToSelector:@selector(GET:query:)]) return;
   state.loading = YES;
   NSUInteger revision = state.revision;
   NSString *thread = chat.dataSource.threadID;
   NSDictionary *query = @{@"messageIds":[messages.allKeys componentsJoinedByString:@","]};
-  id<AABuilder> builder = AABuild(chat,messages.allValues.firstObject);
   __weak AAChat *weakChat = chat;
   AARequestJSON([builder GET:AAPath(chat,@"reaction-summary") query:query],^(NSDictionary *result) {
     state.loading = NO;
@@ -230,6 +238,9 @@ static void AAPoll(AAChat *chat) {
     if (resize) AAResize(owner);
     if (changed) AARefreshCells(owner);
   });
+  } @catch (NSException *e) {
+    return;
+  }
 }
 
 static void AAEndSelection(AAChat *chat,BOOL copy) {

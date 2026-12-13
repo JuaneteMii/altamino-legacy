@@ -60,7 +60,7 @@ void AAEditMessage(NDCChatMessageListViewController *chat, NDCChatMessage *messa
   }
   if (!parent) return;
   if (gesture.direction == UISwipeGestureRecognizerDirectionRight) {
-    [self replyChatMessage:gesture];
+    if ([self respondsToSelector:@selector(replyChatMessage:)]) [self replyChatMessage:gesture];
   } else if (message.type == 0 && !message.media && message.content.length &&
              !AAIsViewOnce(message)) {
     AAEditMessage((NDCChatMessageListViewController *)parent, message);

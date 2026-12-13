@@ -24,18 +24,38 @@ AAChat *AAParent(UIResponder *view) {
 }
 
 id<AABuilder> AABuild(AAChat *chat, NDCChatMessage *message) {
-  id<AAChatSource> source = chat.dataSource;
-  if (![source isKindOfClass:NSClassFromString(@"NDCChatMessageListViewDataSource")] ||
-      (message && ![source.threadID isEqual:message.threadID])) return nil;
-  id<AAContext> context = source.context;
-  NSNumber *scope = message ? AACommunityScope(message) : nil;
-  if (scope && scope.integerValue == 0) return context.globalRequestBuilder;
-  NSInteger community = scope ? scope.integerValue : source.forcedCommunityID;
-  if (!scope && source.forcedCommunityID == 0) return context.globalRequestBuilder;
-  return community > 0 ? [context requestBuilderWithCommunityID:community] : context.requestBuilder;
+  if (!chat || ![chat respondsToSelector:@selector(dataSource)]) return nil;
+  @try {
+    id<AAChatSource> source = chat.dataSource;
+    if (![source isKindOfClass:NSClassFromString(@"NDCChatMessageListViewDataSource")]) return nil;
+    if (message && (![source respondsToSelector:@selector(threadID)] ||
+        ![message respondsToSelector:@selector(threadID)] ||
+        ![source.threadID isEqual:message.threadID])) return nil;
+    if (![source respondsToSelector:@selector(context)]) return nil;
+    id<AAContext> context = source.context;
+    if (!context) return nil;
+    NSNumber *scope = message ? AACommunityScope(message) : nil;
+    if (scope && scope.integerValue == 0) {
+      if ([context respondsToSelector:@selector(globalRequestBuilder)]) return context.globalRequestBuilder;
+      return [context respondsToSelector:@selector(requestBuilder)] ? context.requestBuilder : nil;
+    }
+    NSInteger forced = [source respondsToSelector:@selector(forcedCommunityID)] ? source.forcedCommunityID : -1;
+    NSInteger community = scope ? scope.integerValue : forced;
+    if (!scope && forced == 0) {
+      if ([context respondsToSelector:@selector(globalRequestBuilder)]) return context.globalRequestBuilder;
+      return [context respondsToSelector:@selector(requestBuilder)] ? context.requestBuilder : nil;
+    }
+    if (community > 0 && [context respondsToSelector:@selector(requestBuilderWithCommunityID:)]) {
+      return [context requestBuilderWithCommunityID:community];
+    }
+    return [context respondsToSelector:@selector(requestBuilder)] ? context.requestBuilder : nil;
+  } @catch (NSException *e) {
+    return nil;
+  }
 }
 
 NSString *AAPath(AAChat *chat, NSString *suffix) {
+  if (!chat || ![chat respondsToSelector:@selector(dataSource)] || ![chat.dataSource respondsToSelector:@selector(threadID)]) return @"";
   return [NSString stringWithFormat:@"chat/thread/%@/%@",chat.dataSource.threadID,suffix];
 }
 

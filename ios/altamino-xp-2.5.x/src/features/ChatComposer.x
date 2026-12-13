@@ -2,7 +2,7 @@
 
 %hook NDCChatMessageListViewController
 - (void)didClickAttachmentButton:(id)sender {
-  if (![self shouldAllowUserInput] || !AABuild(self,nil) || self.presentedViewController) {
+  if (![self respondsToSelector:@selector(shouldAllowUserInput)] || ![self shouldAllowUserInput] || !AABuild(self,nil) || self.presentedViewController) {
     %orig;
     return;
   }

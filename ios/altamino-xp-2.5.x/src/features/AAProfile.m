@@ -130,11 +130,21 @@ UIView *AABadgeView(NSDictionary *badge, CGFloat side) {
 }
 
 id<AABuilder> AAProfileBuilder(NSInteger community) {
-  Class<AAContext> type = NSClassFromString(@"NDCContext");
-  id<AAContext> context = [(id)type respondsToSelector:@selector(rootWindowTopVCContext)] ?
-      [type rootWindowTopVCContext] : nil;
-  if (!context) return nil;
-  return community > 0 ? [context requestBuilderWithCommunityID:community] : context.globalRequestBuilder;
+  @try {
+    Class<AAContext> type = NSClassFromString(@"NDCContext");
+    id<AAContext> context = [(id)type respondsToSelector:@selector(rootWindowTopVCContext)] ?
+        [type rootWindowTopVCContext] : nil;
+    if (!context) return nil;
+    if (community > 0 && [context respondsToSelector:@selector(requestBuilderWithCommunityID:)]) {
+      return [context requestBuilderWithCommunityID:community];
+    }
+    if ([context respondsToSelector:@selector(globalRequestBuilder)]) {
+      return context.globalRequestBuilder;
+    }
+    return [context respondsToSelector:@selector(requestBuilder)] ? context.requestBuilder : nil;
+  } @catch (NSException *e) {
+    return nil;
+  }
 }
 
 NSString *AACurrentUserID(void) {
