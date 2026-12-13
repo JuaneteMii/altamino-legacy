@@ -118,7 +118,7 @@ public class MainActivity extends AppCompatActivity {
         resolvedCommunity = null;
         layoutCommunityPreview.setVisibility(View.GONE);
         clearLog();
-        appendLog("Copiando y analizando APK...");
+        appendLog(getString(R.string.log_analyzing));
 
         String displayName = queryFileName(uri);
         tvApkFileName.setText(displayName);
@@ -128,7 +128,7 @@ public class MainActivity extends AppCompatActivity {
                 File tmp = new File(getCacheDir(), "input_selected.apk");
                 try (InputStream is = getContentResolver().openInputStream(uri);
                      FileOutputStream fos = new FileOutputStream(tmp)) {
-                    if (is == null) throw new IllegalStateException("No se pudo abrir el archivo.");
+                    if (is == null) throw new IllegalStateException("Cannot open file.");
                     byte[] buf = new byte[16384];
                     int n;
                     while ((n = is.read(buf)) != -1) fos.write(buf, 0, n);
@@ -141,7 +141,9 @@ public class MainActivity extends AppCompatActivity {
                 mainHandler.post(() -> {
                     setBusy(false);
                     layoutApkMeta.setVisibility(View.VISIBLE);
-                    tvApkTypeBadge.setText(info.detectedTypeLabel);
+                    tvApkTypeBadge.setText(info.isCommunityApp
+                            ? getString(R.string.badge_community)
+                            : getString(R.string.badge_master));
                     int badgeColor = ContextCompat.getColor(this,
                             info.isCommunityApp ? R.color.amino_badge_community : R.color.amino_badge_master);
                     GradientDrawable gd = new GradientDrawable();
@@ -154,16 +156,14 @@ public class MainActivity extends AppCompatActivity {
                     tvApkVersion.setText("v" + info.versionName + " (" + info.versionCode + ")");
                     if (info.isCommunityApp) {
                         sectionCommunity.setVisibility(View.VISIBLE);
-                        tvApkPackageInfo.setText("Paquete original: " + info.packageName
-                                + "\nIntroduce el enlace de la comunidad para obtener su ID, nombre e icono.");
-                        appendLog("Detectado: APK de COMUNIDAD (" + info.packageName + ", v" + info.versionName + ")");
+                        tvApkPackageInfo.setText(getString(R.string.pkg_info_community, info.packageName));
+                        appendLog(getString(R.string.log_detected_community, info.packageName, info.versionName));
                     } else {
                         sectionCommunity.setVisibility(View.GONE);
                         String targetPkg = info.buildUniquePackageName(0);
-                        tvApkPackageInfo.setText("Paquete original: " + info.packageName
-                                + "\nNuevo paquete: " + targetPkg);
-                        appendLog("Detectado: Amino MASTER (" + info.packageName + ", v" + info.versionName + ")");
-                        appendLog("Nuevo ID único: " + targetPkg);
+                        tvApkPackageInfo.setText(getString(R.string.pkg_info_master, info.packageName, targetPkg));
+                        appendLog(getString(R.string.log_detected_master, info.packageName, info.versionName));
+                        appendLog(getString(R.string.log_new_pkg, targetPkg));
                     }
                     updatePatchButtonState();
                 });
@@ -174,8 +174,8 @@ public class MainActivity extends AppCompatActivity {
                     selectedApkFile = null;
                     layoutApkMeta.setVisibility(View.GONE);
                     sectionCommunity.setVisibility(View.GONE);
-                    tvApkPackageInfo.setText("Error: " + e.getMessage());
-                    appendLog("ERROR al analizar APK: " + e.getMessage());
+                    tvApkPackageInfo.setText(getString(R.string.error_generic, e.getMessage()));
+                    appendLog(getString(R.string.log_error_analyze, e.getMessage()));
                     updatePatchButtonState();
                 });
             }
@@ -186,12 +186,12 @@ public class MainActivity extends AppCompatActivity {
         String link = etCommunityLink.getText().toString().trim();
         String domain = etServerDomain.getText().toString().trim();
         if (link.isEmpty()) {
-            Toast.makeText(this, "Introduce el enlace o ID de la comunidad", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_enter_link, Toast.LENGTH_SHORT).show();
             return;
         }
 
         setBusy(true);
-        appendLog("Resolviendo comunidad desde " + AltAminoApi.normalizeDomain(domain) + "...");
+        appendLog(getString(R.string.log_resolving, AltAminoApi.normalizeDomain(domain)));
 
         executor.execute(() -> {
             try {
@@ -210,9 +210,10 @@ public class MainActivity extends AppCompatActivity {
                     } else {
                         ivCommunityIcon.setImageResource(R.drawable.ic_legacy_logo);
                     }
-                    appendLog("✓ Comunidad encontrada: " + info.name + " (x" + info.ndcId + ")");
+                    appendLog(getString(R.string.log_community_found, info.name, info.ndcId));
                     if (info.iconBitmap != null) {
-                        appendLog("✓ Icono descargado (" + info.iconBitmap.getWidth() + "x" + info.iconBitmap.getHeight() + ")");
+                        appendLog(getString(R.string.log_icon_downloaded,
+                                info.iconBitmap.getWidth(), info.iconBitmap.getHeight()));
                     }
                     updatePatchButtonState();
                 });
@@ -221,8 +222,8 @@ public class MainActivity extends AppCompatActivity {
                     setBusy(false);
                     resolvedCommunity = null;
                     layoutCommunityPreview.setVisibility(View.GONE);
-                    appendLog("ERROR al resolver comunidad: " + e.getMessage());
-                    Toast.makeText(this, "Error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    appendLog(getString(R.string.log_error_resolve, e.getMessage()));
+                    Toast.makeText(this, getString(R.string.error_generic, e.getMessage()), Toast.LENGTH_LONG).show();
                     updatePatchButtonState();
                 });
             }
@@ -232,14 +233,14 @@ public class MainActivity extends AppCompatActivity {
     private void startPatchingAsync() {
         if (selectedApkFile == null || currentApkInfo == null) return;
         if (currentApkInfo.isCommunityApp && resolvedCommunity == null) {
-            Toast.makeText(this, "Primero obtén los datos de la comunidad", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_fetch_community_first, Toast.LENGTH_SHORT).show();
             return;
         }
 
         String domain = etServerDomain.getText().toString().trim();
         setBusy(true);
         layoutResultActions.setVisibility(View.GONE);
-        appendLog("--- Iniciando parcheo ---");
+        appendLog(getString(R.string.log_patching_start));
 
         executor.execute(() -> {
             try {
@@ -255,13 +256,13 @@ public class MainActivity extends AppCompatActivity {
                 mainHandler.post(() -> {
                     setBusy(false);
                     layoutResultActions.setVisibility(View.VISIBLE);
-                    Toast.makeText(this, "¡APK parcheado y firmado!", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, R.string.toast_patch_success, Toast.LENGTH_SHORT).show();
                 });
             } catch (Throwable e) {
                 mainHandler.post(() -> {
                     setBusy(false);
-                    appendLog("ERROR durante el parcheo: " + e.getClass().getSimpleName() + ": " + e.getMessage());
-                    Toast.makeText(this, "Error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    appendLog(getString(R.string.log_error_patch, e.getClass().getSimpleName(), e.getMessage()));
+                    Toast.makeText(this, getString(R.string.error_generic, e.getMessage()), Toast.LENGTH_LONG).show();
                 });
             }
         });
@@ -280,16 +281,16 @@ public class MainActivity extends AppCompatActivity {
         executor.execute(() -> {
             try (InputStream is = new FileInputStream(lastPatchedApk);
                  OutputStream os = getContentResolver().openOutputStream(destUri)) {
-                if (os == null) throw new IllegalStateException("No se pudo abrir destino");
+                if (os == null) throw new IllegalStateException("Cannot open destination");
                 byte[] buf = new byte[16384];
                 int n;
                 while ((n = is.read(buf)) != -1) os.write(buf, 0, n);
                 mainHandler.post(() -> {
-                    appendLog("✓ APK guardado correctamente.");
-                    Toast.makeText(this, "APK guardado", Toast.LENGTH_SHORT).show();
+                    appendLog(getString(R.string.log_saved));
+                    Toast.makeText(this, R.string.toast_saved, Toast.LENGTH_SHORT).show();
                 });
             } catch (Exception e) {
-                mainHandler.post(() -> Toast.makeText(this, "Error al guardar: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                mainHandler.post(() -> Toast.makeText(this, getString(R.string.toast_save_error, e.getMessage()), Toast.LENGTH_LONG).show());
             }
         });
     }

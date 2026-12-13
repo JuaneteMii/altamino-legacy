@@ -60,11 +60,11 @@ public class ApkPatcher {
         if (unsignedApk.exists()) unsignedApk.delete();
         if (signedApk.exists()) signedApk.delete();
 
-        logger.log("Abriendo APK (" + apkInfo.packageName + " v" + apkInfo.versionName + ")...");
+        logger.log(context.getString(R.string.log_opening_apk, apkInfo.packageName, apkInfo.versionName));
         try (ApkModule module = ApkModule.loadApkFile(inputApk)) {
 
             // 1. Patch AndroidManifest.xml (unique package name, authorities, permissions, label)
-            logger.log("Renombrando paquete -> " + newPkg);
+            logger.log(context.getString(R.string.log_renaming_pkg, newPkg));
             patchManifest(module, apkInfo.packageName, newPkg,
                     apkInfo.isCommunityApp && community != null ? community.name : null);
 
@@ -74,16 +74,16 @@ public class ApkPatcher {
 
             // 2. If Community app: update app_name in resources.arsc, assets/community.json, and launcher icons
             if (apkInfo.isCommunityApp && community != null) {
-                logger.log("Actualizando nombre de app -> " + community.name);
+                logger.log(context.getString(R.string.log_updating_name, community.name));
                 patchAppNameInResources(module, community.name);
 
-                logger.log("Guardando assets/community.json (x" + community.ndcId + ")...");
+                logger.log(context.getString(R.string.log_saving_community_json, community.ndcId));
                 byte[] jsonBytes = community.rawCommunityJson.getBytes(StandardCharsets.UTF_8);
                 module.add(new ByteInputSource(jsonBytes, "assets/community.json"));
 
                 if (community.iconBitmap != null) {
                     int iconCount = replaceLauncherIcons(module, community.iconBitmap);
-                    logger.log("Iconos reemplazados: " + iconCount);
+                    logger.log(context.getString(R.string.log_icons_replaced, iconCount));
                 }
             }
 
@@ -95,7 +95,7 @@ public class ApkPatcher {
                     dexPaths.add(p);
                 }
             }
-            logger.log("Parcheando " + dexPaths.size() + " archivo(s) DEX para " + domain + "...");
+            logger.log(context.getString(R.string.log_patching_dex, dexPaths.size(), domain));
             for (String dexPath : dexPaths) {
                 InputSource src = module.getInputSource(dexPath);
                 byte[] origBytes = readAll(src.openStream());
@@ -103,23 +103,23 @@ public class ApkPatcher {
                         apkInfo.isCommunityApp, logger::log);
                 if (patchedBytes != null) {
                     module.add(new ByteInputSource(patchedBytes, dexPath));
-                    logger.log("  ✓ " + dexPath + " actualizado");
+                    logger.log(context.getString(R.string.log_dex_updated, dexPath));
                 }
             }
 
             // 4. Remove old signatures in META-INF/
             module.removeDir("META-INF");
 
-            logger.log("Empaquetando APK...");
+            logger.log(context.getString(R.string.log_packaging_apk));
             module.writeApk(unsignedApk);
         }
 
         // 5. Sign APK with Google apksig (v1 + v2 + v3)
-        logger.log("Firmando APK (v1 + v2 + v3)...");
+        logger.log(context.getString(R.string.log_signing_apk));
         signApk(context, unsignedApk, signedApk);
         unsignedApk.delete();
 
-        logger.log("✓ APK listo: " + signedApk.getName());
+        logger.log(context.getString(R.string.log_apk_ready, signedApk.getName()));
         return signedApk;
     }
 

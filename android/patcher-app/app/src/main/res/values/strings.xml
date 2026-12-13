@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AltAmino Legacy</string>
+    <string name="hero_title">AltAmino Legacy Patcher</string>
+    <string name="hero_subtitle">Patch classic Amino APKs (Master &amp; Communities) for AltAmino</string>
+
+    <string name="section_select_apk">Select APK</string>
+    <string name="no_apk_selected">No APK selected</string>
+    <string name="select_apk_hint">Choose an Amino APK (Master or Community x) to analyze it automatically.</string>
+    <string name="btn_select_apk">SELECT APK FILE</string>
+    <string name="badge_master">MASTER</string>
+    <string name="badge_community">COMMUNITY (x)</string>
+
+    <string name="section_community">AltAmino Community</string>
+    <string name="community_hint_label">Paste the community link (e.g. https://altamino.top/c/…) or its ID (e.g. 24 or x24):</string>
+    <string name="community_input_hint">https://altamino.top/c/Amino or 24</string>
+    <string name="btn_resolve_community">FETCH COMMUNITY</string>
+
+    <string name="section_server">AltAmino Server</string>
+    <string name="btn_patch_apk">PATCH APK</string>
+    <string name="btn_install_apk">INSTALL PATCHED APK</string>
+    <string name="btn_save_apk">SAVE APK</string>
+    <string name="section_log">Log</string>
+    <string name="log_ready">Ready. Select an Amino APK to get started.</string>
+
+    <string name="log_analyzing">Copying and analyzing APK…</string>
+    <string name="pkg_info_community">Original package: %1$s\nPaste the community link to fetch its ID, name, and icon.</string>
+    <string name="pkg_info_master">Original package: %1$s\nNew package: %2$s</string>
+    <string name="log_detected_community">Detected: COMMUNITY APK (%1$s, v%2$s)</string>
+    <string name="log_detected_master">Detected: Amino MASTER (%1$s, v%2$s)</string>
+    <string name="log_new_pkg">New unique ID: %1$s</string>
+    <string name="log_error_analyze">ERROR analyzing APK: %1$s</string>
+    <string name="toast_enter_link">Enter a community link or ID</string>
+    <string name="log_resolving">Resolving community from %1$s…</string>
+    <string name="log_community_found">✓ Community found: %1$s (x%2$d)</string>
+    <string name="log_icon_downloaded">✓ Icon downloaded (%1$dx%2$d)</string>
+    <string name="log_error_resolve">ERROR resolving community: %1$s</string>
+    <string name="toast_fetch_community_first">Fetch the community info first</string>
+    <string name="log_patching_start">--- Starting patch ---</string>
+    <string name="toast_patch_success">APK patched and signed!</string>
+    <string name="log_error_patch">ERROR while patching: %1$s: %2$s</string>
+    <string name="log_saved">✓ APK saved successfully.</string>
+    <string name="toast_saved">APK saved</string>
+    <string name="toast_save_error">Error saving: %1$s</string>
+    <string name="error_generic">Error: %1$s</string>
+
+    <string name="log_opening_apk">Opening APK (%1$s v%2$s)…</string>
+    <string name="log_renaming_pkg">Renaming package -> %1$s</string>
+    <string name="log_updating_name">Updating app name -> %1$s</string>
+    <string name="log_saving_community_json">Writing assets/community.json (x%1$d)…</string>
+    <string name="log_icons_replaced">Launcher icons replaced: %1$d</string>
+    <string name="log_patching_dex">Patching %1$d DEX file(s) for %2$s…</string>
+    <string name="log_dex_updated">  ✓ %1$s updated</string>
+    <string name="log_packaging_apk">Packaging APK…</string>
+    <string name="log_signing_apk">Signing APK (v1 + v2 + v3)…</string>
+    <string name="log_apk_ready">✓ APK ready: %1$s</string>
+</resources>
