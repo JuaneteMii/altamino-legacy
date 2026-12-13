@@ -478,3 +478,39 @@ static void AASettingsInstallHooks(void) {
         }];
     }
 }
+
+static void AASettingsUpdateFloatingButtonVisibility(void) {
+    if (!AASettingsFloatingButtonNeeded) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIWindow *window = AASettingsKeyWindow();
+        UIView *btn = window ? [window viewWithTag:AASettingsFloatingButtonTag] : nil;
+        if (!btn) return;
+        UIViewController *top = AASettingsTopViewController();
+        BOOL showOnHome = NO;
+        if (top && !top.presentingViewController) {
+            BOOL isRoot = (!top.navigationController || top.navigationController.viewControllers.count <= 1);
+            NSString *cls = NSStringFromClass([top class]) ?: @"";
+            BOOL isSubScreen = ([cls containsString:@"Chat"] ||
+                                [cls containsString:@"Post"] ||
+                                [cls containsString:@"Blog"] ||
+                                [cls containsString:@"Settings"] ||
+                                [cls containsString:@"Login"] ||
+                                [cls containsString:@"Viewer"] ||
+                                [cls containsString:@"Studio"] ||
+                                [cls containsString:@"Comment"] ||
+                                [cls containsString:@"CommunityHome"] ||
+                                [cls containsString:@"WebView"]);
+            showOnHome = isRoot && !isSubScreen;
+        }
+        btn.hidden = !showOnHome;
+    });
+}
+
+%hook UIViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    if (AASettingsFloatingButtonNeeded) {
+        AASettingsUpdateFloatingButtonVisibility();
+    }
+}
+%end

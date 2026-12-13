@@ -407,10 +407,15 @@ static CGRect AAAlbum(AAChat *chat, AACell *cell, NSArray *tiles, UIView *parent
 }
 
 static void AADecorate(AACell *cell) {
+ @try {
   AAChat *chat = AAParent(cell);
+  if (![cell respondsToSelector:@selector(message)]) return;
   NDCChatMessage *m = cell.message;
   AARowDecoration *old = objc_getAssociatedObject(cell,&AAControlsKey);
-  if (!chat || !AALive(m) || ![m.threadID isEqual:chat.dataSource.threadID]) {
+  id ds = [chat respondsToSelector:@selector(dataSource)] ? chat.dataSource : nil;
+  id chatTid = [ds respondsToSelector:@selector(threadID)] ? [ds threadID] : nil;
+  id msgTid = [m respondsToSelector:@selector(threadID)] ? m.threadID : nil;
+  if (!chat || !AALive(m) || !chatTid || !msgTid || ![msgTid isEqual:chatTid]) {
     if (old) cell.contentView.hidden = NO;
     if (old) objc_setAssociatedObject(cell,&AAControlsKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return;
@@ -548,6 +553,9 @@ static void AADecorate(AACell *cell) {
     toggle.backgroundColor = [UIColor.systemIndigoColor colorWithAlphaComponent:selected ? 0.26 : 0.04];
     AAAdd(row,host,toggle,host.bounds);
   }
+ } @catch (NSException *e) {
+  return;
+ }
 }
 
 %hook NDCChatMessageListViewController
