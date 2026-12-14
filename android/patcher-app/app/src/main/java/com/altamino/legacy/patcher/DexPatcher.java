@@ -85,7 +85,10 @@ public class DexPatcher {
 
             if (HOST_TARGET_CLASSES.contains(type)
                     || "Lcom/narvii/util/http/ApiService$WrappedRequest;".equals(type)
-                    || (isCommunityApp && communityNdcId > 0 && "Lcom/narvii/util/PackageUtils;".equals(type))) {
+                    || "Lcom/narvii/util/PreferencesHelper;".equals(type)
+                    || (isCommunityApp && communityNdcId > 0 && "Lcom/narvii/util/PackageUtils;".equals(type))
+                    || type.startsWith("Lcom/narvii/master/")
+                    || type.startsWith("Lcom/narvii/headlines/")) {
                 ClassDef patched = patchClass(classDef, baseDomain, communityNdcId, isCommunityApp, logger);
                 if (patched != classDef) {
                     modified = true;
@@ -247,8 +250,24 @@ public class DexPatcher {
             logger.log("  • PackageUtils.getCommunityIdFromPackageName() -> " + communityNdcId);
             return makeReturnIntMethod(method, communityNdcId);
         }
-        // 4. String constant rewrites in host/API classes
-        if (HOST_TARGET_CLASSES.contains(type) && method.getImplementation() != null) {
+        // 3b. Keep built-in default home background & primary color (ignore AltAmino dark hallway theme)
+        if ("Lcom/narvii/util/PreferencesHelper;".equals(type)
+                && "getMasterMediaList".equals(method.getName())
+                && "Ljava/util/List;".equals(method.getReturnType())) {
+            logger.log("  • PreferencesHelper.getMasterMediaList() -> null (default bg)");
+            return makeReturnNullMethod(method);
+        }
+        if ("Lcom/narvii/util/PreferencesHelper;".equals(type)
+                && "getMasterThemeColor".equals(method.getName())
+                && "I".equals(method.getReturnType())) {
+            logger.log("  • PreferencesHelper.getMasterThemeColor() -> -1 (default color)");
+            return makeReturnIntMethod(method, -1);
+        }
+        // 4. String constant rewrites in host/API/appearance classes
+        if ((HOST_TARGET_CLASSES.contains(type)
+                || type.startsWith("Lcom/narvii/master/")
+                || type.startsWith("Lcom/narvii/headlines/"))
+                && method.getImplementation() != null) {
             return rewriteMethodStrings(method, type, baseDomain);
         }
         return method;
@@ -303,6 +322,12 @@ public class DexPatcher {
 
     private static String replaceHostString(String s, String classType, String baseDomain) {
         if (s == null) return null;
+        if ("/client-config/appearance-settings".equals(s) || "client-config/appearance-settings".equals(s)) {
+            return "/client-config/disabled-appearance";
+        }
+        if (!HOST_TARGET_CLASSES.contains(classType)) {
+            return null;
+        }
         if (".narvii.com".equals(s)) {
             return "." + baseDomain;
         }
@@ -329,6 +354,14 @@ public class DexPatcher {
         MutableMethodImplementation impl = new MutableMethodImplementation(1 + paramRegs);
         impl.addInstruction(new BuilderInstruction21c(
                 Opcode.CONST_STRING, 0, new ImmutableStringReference(value)));
+        impl.addInstruction(new BuilderInstruction11x(Opcode.RETURN_OBJECT, 0));
+        return copyMethodWithImpl(method, impl);
+    }
+
+    private static Method makeReturnNullMethod(Method method) {
+        int paramRegs = countParamRegisters(method);
+        MutableMethodImplementation impl = new MutableMethodImplementation(1 + paramRegs);
+        impl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 0, 0));
         impl.addInstruction(new BuilderInstruction11x(Opcode.RETURN_OBJECT, 0));
         return copyMethodWithImpl(method, impl);
     }

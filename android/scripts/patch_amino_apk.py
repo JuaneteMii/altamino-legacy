@@ -133,6 +133,33 @@ def patch_decompiled_dir(app_dir: str, native_helper_smali: str, ndc_id=None, ne
                 f.write(s2)
             print("Patched ApiService$WrappedRequest.verifySig() -> true")
 
+    # 5b. Keep built-in default home background & primary color (ignore AltAmino dark hallway override)
+    p_prefs = find_file(app_dir, "com/narvii/util/PreferencesHelper.smali")
+    if p_prefs:
+        with open(p_prefs, "r", encoding="utf-8") as f:
+            s = f.read()
+        s, n1 = re.subn(
+            r'\.method public getMasterMediaList\(\)Ljava/util/List;.*?\.end method',
+            '.method public getMasterMediaList()Ljava/util/List;\n    .locals 1\n\n    const/4 v0, 0x0\n\n    return-object v0\n.end method',
+            s, count=1, flags=re.S
+        )
+        s, n2 = re.subn(
+            r'\.method public getMasterThemeColor\(\)I.*?\.end method',
+            '.method public getMasterThemeColor()I\n    .locals 1\n\n    const/4 v0, -0x1\n\n    return v0\n.end method',
+            s, count=1, flags=re.S
+        )
+        if n1 or n2:
+            with open(p_prefs, "w", encoding="utf-8") as f:
+                f.write(s)
+            print("Patched PreferencesHelper (default home background & primary color)")
+    for root, _, files in os.walk(app_dir):
+        if "/com/narvii/master" not in root and "/com/narvii/headlines" not in root:
+            continue
+        for fn in files:
+            if fn.endswith(".smali"):
+                fp = os.path.join(root, fn)
+                replace_in_file(fp, '"/client-config/appearance-settings"', '"/client-config/disabled-appearance"')
+
     # 6. Optional standalone community ID override
     if ndc_id is not None:
         assets_json = os.path.join(app_dir, "assets", "community.json")
